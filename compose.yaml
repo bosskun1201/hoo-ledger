@@ -1,0 +1,39 @@
+name: hoo-ledger
+
+# Local development only. Override POSTGRES_PASSWORD in .env before creating the volume.
+x-db-password: &db-password "${POSTGRES_PASSWORD:-hoo-ledger-local-only}"
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: hoo_ledger
+      POSTGRES_USER: hoo_ledger
+      POSTGRES_PASSWORD: *db-password
+    volumes:
+      - ledger-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "hoo_ledger", "-d", "hoo_ledger"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/hoo_ledger
+      SPRING_DATASOURCE_USERNAME: hoo_ledger
+      SPRING_DATASOURCE_PASSWORD: *db-password
+      SERVER_ADDRESS: "0.0.0.0"
+      SERVER_PORT: "8080"
+      HOO_SECURE_COOKIE: "false"
+      HOO_WEB_ORIGIN: http://localhost:8080
+    ports:
+      - "127.0.0.1:8080:8080"
+
+volumes:
+  ledger-data:

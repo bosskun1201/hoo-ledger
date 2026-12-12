@@ -1,0 +1,40 @@
+Hoo Ledger | 2026-12-12 | Windows x64 | local run excerpts
+
+1. Start-HooLedger.cmd -Build / Maven
+NFR-05 AnalyticsService.dashboard: 5000 rows, 365 days, 30-day forecast, 8 ms
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.569 s -- in com.hooledger.analytics.AnalyticsModuleTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.005 s -- in com.hooledger.analytics.BalanceProjectionTest
+HW3   analytics      -> [ledger, recurring]
+HW3   identity       -> []
+HW3   importexport   -> [ledger]
+HW3   ledger         -> [tagging]
+HW3   recurring      -> []
+HW3   tagging        -> []
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.010 s -- in com.hooledger.ArchitectureTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.518 s -- in com.hooledger.importexport.ImportExportIntegrationTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.040 s -- in com.hooledger.importexport.internal.CsvTransactionAdapterTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.264 s -- in com.hooledger.LayerRulesTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.049 s -- in com.hooledger.ledger.LedgerIntegrationTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.709 s -- in com.hooledger.ledger.LedgerRollbackTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.038 s -- in com.hooledger.ledger.LedgerTransactionTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.032 s -- in com.hooledger.recurring.RecurringIntegrationTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.003 s -- in com.hooledger.recurring.RecurringPaymentTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.391 s -- in com.hooledger.SessionApiTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.037 s -- in com.hooledger.tagging.TaggingIntegrationTest
+[INFO] Tests run: 37, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+
+2. Negative control only / isolated copy / scripts/boundary-demo.ps1
+org.springframework.modulith.core.Violations: - Module 'analytics' depends on module 'ledger' via com.hooledger.analytics.BoundaryProbe -> com.hooledger.ledger.internal.TransactionRepositoryPort. Allowed targets: ledger, recurring.
+
+3. First two browser timing runs
+NFR-05 · navigation to displayed dashboard and forecast (5000 entries): 98 ms
+NFR-05 · navigation to displayed dashboard and forecast (5000 entries): 75 ms
+
+4. Full browser suite / Playwright with HOO_CAPTURE=1 HOO_PERF=1
+  ok 1 tests\demo.spec.ts:23:1 › FR-01 to FR-07 · tag rules, ledger changes, projection and CSV replay (3.6s)
+  ok 2 tests\demo.spec.ts:85:1 › NFR-02 · sign up and create one transaction at mobile width (1.5s)
+NFR-05 · navigation to displayed dashboard and forecast (5000 entries): 95 ms
+  ok 3 tests\performance.spec.ts:4:1 › NFR-05 · 5000 transactions to painted charts and projected balance (2.2s)
+  ok 4 tests\projection.spec.ts:4:1 › HW3 p.11 · 100,000 won of actual income, 10,000 due tomorrow (1.4s)
+  4 passed (9.3s)

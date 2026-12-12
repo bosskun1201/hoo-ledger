@@ -1,0 +1,14 @@
+# Supply only build inputs to Docker.
+*
+!backend/
+backend/*
+!backend/pom.xml
+!backend/src/
+backend/src/test/
+!frontend/
+frontend/node_modules/
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+**/.env*
+**/*.log
