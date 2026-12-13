@@ -26,20 +26,22 @@ import { LedgerView, Filters, Summary } from './LedgerView'
 import { Analysis } from './Analysis'
 import { Editor, type Edit } from './Editor'
 import { PaymentList, TagList } from './Management'
+import { t, monthLabel } from './language'
+import { sampleName, sampleSearch } from './demo'
 import { CsvPage } from './CsvPage'
 
 const tabs = [
-  ['가계부', CalendarDays],
-  ['분석', BarChart3],
-  ['정기결제', Repeat2],
-  ['태그', Tags],
-  ['CSV', FileSpreadsheet],
+  ['가계부', CalendarDays, 'Ledger'],
+  ['분석', BarChart3, 'Analysis'],
+  ['정기 거래', Repeat2, 'Recurring'],
+  ['태그', Tags, 'Tags'],
+  ['CSV', FileSpreadsheet, 'CSV'],
 ] as const
 type Tab = (typeof tabs)[number][0]
 type Snapshot = { tags: Tag[]; payments: Payment[]; dashboard: Dashboard; entries: Entries }
-type Props = { email: string; brand: ReactNode; logout: () => Promise<void> }
+type Props = { email: string; brand: ReactNode; languages: ReactNode; logout: () => Promise<void> }
 
-export function LedgerApp({ email, brand, logout }: Props) {
+export function LedgerApp({ email, brand, languages, logout }: Props) {
   const [tab, setTab] = useState<Tab>('가계부')
   const [month, setMonth] = useState(today().slice(0, 7))
   const [day, setDay] = useState('')
@@ -47,7 +49,9 @@ export function LedgerApp({ email, brand, logout }: Props) {
   const [filters, setFilters] = useState({ merchant: '', tagIds: '' })
   const [projectUntil, setUntil] = useState('')
   const [page, setPage] = useState(0)
-  const [snapshot, setSnapshot] = useState<Snapshot>()
+  const sample = email.startsWith('sample-') && email.endsWith('@example.test')
+  const [raw, setSnapshot] = useState<Snapshot>()
+  const snapshot = sample && raw ? localizeSample(raw) : raw
   const [edit, setEdit] = useState<Edit>()
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -57,7 +61,7 @@ export function LedgerApp({ email, brand, logout }: Props) {
   const calendar = tab === '가계부'
   const period = analysis ? range : { from: month + '-01', to: lastDay(month) }
   const query = new URLSearchParams(period)
-  if (filters.merchant) query.set('merchant', filters.merchant)
+  if (filters.merchant) query.set('merchant', sample ? sampleSearch(filters.merchant) : filters.merchant)
   if (filters.tagIds) query.set('tagIds', filters.tagIds)
   const report = query.toString() + (projectUntil ? '&projectUntil=' + projectUntil : '')
   if (calendar && day) {
@@ -128,11 +132,10 @@ export function LedgerApp({ email, brand, logout }: Props) {
     setEdit(
       tab === '태그'
         ? { kind: 'tag' }
-        : tab === '정기결제'
+        : tab === '정기 거래'
           ? { kind: 'payment' }
           : { kind: 'entry', date: day && day <= today() ? day : today() },
     )
-  const sample = email.startsWith('sample-') && email.endsWith('@example.test')
   const pages = import.meta.env.MODE === 'pages'
   return (
     <>
@@ -140,38 +143,59 @@ export function LedgerApp({ email, brand, logout }: Props) {
         <div className="wrap topbar">
           {brand}
           <nav>
-            {tabs.map(([label, Icon]) => (
+            {tabs.map(([label, Icon, en]) => (
               <button
                 key={label}
                 onClick={() => goto(label)}
                 aria-current={label === tab ? 'page' : undefined}
               >
                 <Icon size={18} />
-                {label}
+                {t(en, label)}
               </button>
             ))}
           </nav>
           <div className="account">
+            {languages}
             <span className="avatar">{sample ? 'H' : email[0].toUpperCase()}</span>
             <span title={pages ? undefined : email}>
-              {pages ? '샘플 가계부' : sample ? '체험 계정' : email}
+              {pages
+                ? t('Sample ledger', '샘플 가계부')
+                : sample
+                  ? t('Sample account', '체험 계정')
+                  : email}
             </span>
             {pages ? (
               <button
                 className="outline compact"
                 onClick={() => {
-                  if (confirm('변경 사항을 지우고 샘플 가계부를 다시 열까요?')) void logout()
+                  if (
+                    confirm(
+                      t(
+                        'Discard your changes and reset the sample ledger?',
+                        '변경 사항을 지우고 샘플 가계부를 다시 열까요?',
+                      ),
+                    )
+                  )
+                    void logout()
                 }}
               >
-                초기화
+                {t('Reset', '초기화')}
               </button>
             ) : (
               <button
                 className="icon"
-                title="로그아웃"
-                aria-label="로그아웃"
+                title={t('Sign out', '로그아웃')}
+                aria-label={t('Sign out', '로그아웃')}
                 onClick={() => {
-                  if (!sample || confirm('체험 계정은 다시 열 수 없습니다. 로그아웃할까요?'))
+                  if (
+                    !sample ||
+                    confirm(
+                      t(
+                        'You won’t be able to reopen this sample. Sign out?',
+                        '체험 계정은 다시 열 수 없습니다. 로그아웃할까요?',
+                      ),
+                    )
+                  )
                     void logout().catch((e) => setError(errText(e)))
                 }}
               >
@@ -185,35 +209,55 @@ export function LedgerApp({ email, brand, logout }: Props) {
         <div className="heading">
           {calendar ? (
             <div className="datebar">
-              <h1>
-                {month.slice(0, 4)}년 {Number(month.slice(5))}월
-              </h1>
-              <button className="icon" aria-label="이전 달" onClick={() => changeMonth(monthAt(month, -1))}>
+              <h1>{monthLabel(month)}</h1>
+              <button
+                className="icon"
+                aria-label={t('Previous month', '이전 달')}
+                onClick={() => changeMonth(monthAt(month, -1))}
+              >
                 <ChevronLeft />
               </button>
-              <button className="icon" aria-label="다음 달" onClick={() => changeMonth(monthAt(month, 1))}>
+              <button
+                className="icon"
+                aria-label={t('Next month', '다음 달')}
+                onClick={() => changeMonth(monthAt(month, 1))}
+              >
                 <ChevronRight />
               </button>
               <button className="outline compact" onClick={() => changeMonth(today().slice(0, 7))}>
-                이번 달
+                {t('This month', '이번 달')}
               </button>
             </div>
           ) : (
             <h1>
               {
                 {
-                  분석: '소비 분석',
-                  정기결제: '정기결제',
-                  태그: '태그 관리',
-                  CSV: 'CSV 가져오기 · 내보내기',
+                  분석: t('Income & expenses', '소비 분석'),
+                  '정기 거래': t('Recurring transactions', '정기 거래'),
+                  태그: t('Manage tags', '태그 관리'),
+                  CSV: t('Import & export CSV', 'CSV 가져오기 · 내보내기'),
                 }[tab]
               }
             </h1>
           )}
           {tab !== 'CSV' && (
-            <button className="primary" onClick={add} disabled={!snapshot}>
+            <button
+              className="primary"
+              aria-label={calendar || analysis ? t('Add transaction', '거래 추가') : undefined}
+              onClick={add}
+              disabled={!snapshot}
+            >
               <Plus size={19} />
-              {tab === '태그' ? '태그' : tab === '정기결제' ? '정기결제' : '거래'} 추가
+              {tab === '태그' ? (
+                t('Add tag', '태그 추가')
+              ) : tab === '정기 거래' ? (
+                t('Add schedule', '정기 거래 추가')
+              ) : (
+                <span>
+                  {t('Add', '거래 추가')}
+                  <span className="entry-suffix">{t(' transaction', '')}</span>
+                </span>
+              )}
             </button>
           )}
         </div>
@@ -221,11 +265,11 @@ export function LedgerApp({ email, brand, logout }: Props) {
           <div role="alert">
             {error}{' '}
             <button className="link" onClick={() => refresh((v) => v + 1)}>
-              다시 시도
+              {t('Try again', '다시 시도')}
             </button>
           </div>
         )}
-        {!snapshot && !error && <div className="wait">데이터를 불러오는 중…</div>}
+        {!snapshot && !error && <div className="wait">{t('Loading…', '데이터를 불러오는 중…')}</div>}
         {snapshot && (
           <div aria-busy={loading}>
             {(calendar || analysis) && (
@@ -261,7 +305,9 @@ export function LedgerApp({ email, brand, logout }: Props) {
                 edit={setEdit}
               />
             )}
-            {tab === '정기결제' && <PaymentList items={snapshot.payments} edit={setEdit} saved={saved} />}
+            {tab === '정기 거래' && (
+              <PaymentList tags={snapshot.tags} items={snapshot.payments} edit={setEdit} saved={saved} />
+            )}
             {tab === '태그' && <TagList tags={snapshot.tags} edit={setEdit} />}
             {tab === 'CSV' && <CsvPage saved={saved} />}
             {edit && (
@@ -284,4 +330,26 @@ export function LedgerApp({ email, brand, logout }: Props) {
       )}
     </>
   )
+}
+
+function localizeSample({ tags, payments, entries, dashboard }: Snapshot): Snapshot {
+  const label = <T extends { name: string; id: string }>(item: T) => ({
+    ...item,
+    name: sampleName(item.id, item.name),
+  })
+  return {
+    tags: tags.map(label),
+    payments: payments.map(label),
+    entries: {
+      ...entries,
+      items: entries.items.map((row) => ({ ...row, merchant: sampleName(row.id, row.merchant) })),
+    },
+    dashboard: {
+      ...dashboard,
+      upcoming: dashboard.upcoming.map((row) => ({
+        ...row,
+        name: sampleName(row.recurringPaymentId, row.name),
+      })),
+    },
+  }
 }

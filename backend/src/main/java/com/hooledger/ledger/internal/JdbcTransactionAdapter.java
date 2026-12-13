@@ -58,12 +58,12 @@ class JdbcTransactionAdapter implements TransactionRepositoryPort {
     private void insertTags(LedgerTransaction entry) {
         if (entry.tagIds().isEmpty()) return;
         var links = entry.tagIds().stream()
-                .map(tag -> new TransactionTag(entry.ownerId(), entry.id(), tag))
+                .map(tag -> new TransactionTag(entry.ownerId(), entry.id(), tag, entry.type()))
                 .map(BeanPropertySqlParameterSource::new)
                 .toArray(SqlParameterSource[]::new);
         jdbc.batchUpdate("""
-                INSERT INTO transaction_tags (owner_id, transaction_id, tag_id)
-                VALUES (:ownerId, :transactionId, :tagId)
+                INSERT INTO transaction_tags (owner_id, transaction_id, tag_id, type)
+                VALUES (:ownerId, :transactionId, :tagId, :type)
                 """, links);
     }
 
@@ -127,14 +127,14 @@ class JdbcTransactionAdapter implements TransactionRepositoryPort {
     @Override
     public List<TagTotal> tagTotals(UUID owner, SearchCriteria criteria) {
         var filter = TransactionFilter.of(owner, criteria);
-        // Unlike daily totals, each attached tag receives the full expense.
+        // Each tag identifies a single type and receives the full amount of each attached transaction.
         String sql = """
-                SELECT link.tag_id, sum(t.amount) AS expense
+                SELECT link.tag_id, sum(t.amount) AS total
                 FROM ledger_transactions t
                 JOIN transaction_tags link ON link.owner_id = t.owner_id AND link.transaction_id = t.id
-                """ + filter.where() + " AND t.type = 'EXPENSE' GROUP BY link.tag_id ORDER BY expense DESC, link.tag_id";
+                """ + filter.where() + " GROUP BY link.tag_id ORDER BY total DESC, link.tag_id";
         return jdbc.query(sql, filter.parameters(), (rs, i) ->
-                new TagTotal(rs.getObject("tag_id", UUID.class), rs.getBigDecimal("expense")));
+                new TagTotal(rs.getObject("tag_id", UUID.class), rs.getBigDecimal("total")));
     }
 
     @Override

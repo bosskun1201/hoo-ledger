@@ -3,8 +3,9 @@ package com.hooledger.tagging.internal;
 import java.util.UUID;
 
 /** FR-03. A tag guards its own attributes. TagHierarchy checks the whole ancestor path. */
-public record Tag(UUID id, UUID ownerId, String name, String color, UUID parentId) {
+public record Tag(UUID id, UUID ownerId, String name, String color, UUID parentId, String type) {
     public Tag {
+        requireType(type);
         if (name == null || name.isBlank() || name.strip().length() > 40) {
             throw new IllegalArgumentException("태그 이름은 1~40자로 입력하세요.");
         }
@@ -17,11 +18,17 @@ public record Tag(UUID id, UUID ownerId, String name, String color, UUID parentI
         }
     }
 
+    public static void requireType(String type) {
+        if (!"EXPENSE".equals(type) && !"INCOME".equals(type)) {
+            throw new IllegalArgumentException("태그 유형은 수입 또는 지출이어야 합니다.");
+        }
+    }
+
     public Tag rename(String newName, String newColor) {
-        return new Tag(id, ownerId, newName, newColor, parentId);
+        return new Tag(id, ownerId, newName, newColor, parentId, type);
     }
 
     public Tag reparent(UUID newParent) {
-        return new Tag(id, ownerId, name, color, newParent);
+        return new Tag(id, ownerId, name, color, newParent, type);
     }
 }

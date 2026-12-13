@@ -38,6 +38,9 @@ public class TagHierarchy {
             if (ancestor == null || !ancestor.ownerId().equals(candidate.ownerId())) {
                 throw new IllegalArgumentException("상위 태그를 확인하세요.");
             }
+            if (!candidate.type().equals(ancestor.type())) {
+                throw new IllegalArgumentException("같은 유형의 상위 태그를 선택하세요.");
+            }
             parent = ancestor.parentId();
         }
     }
@@ -49,7 +52,15 @@ public class TagHierarchy {
         }
     }
 
-    public void verifyTags(List<UUID> ids) {
+    public void verifyLinks(List<UUID> ids, String transactionType) {
+        verifyTags(ids);
+        if (ids.stream().anyMatch(id -> !tags.get(id).type().equals(transactionType))) {
+            throw new IllegalArgumentException("거래와 같은 유형의 태그를 선택하세요.");
+        }
+    }
+
+    // Filters may combine both branches, but an individual transaction cannot.
+    private void verifyTags(List<UUID> ids) {
         if (!tags.keySet().containsAll(ids)) {
             throw new IllegalArgumentException("선택한 태그를 확인하세요.");
         }

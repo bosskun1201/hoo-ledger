@@ -1,4 +1,13 @@
-import { lastDay, monthAt, plusDays, today, type Dashboard, type Entry, type Payment, type Tag } from '../api'
+import {
+  lastDay,
+  monthAt,
+  plusDays,
+  today,
+  type Dashboard,
+  type Entry,
+  type Payment,
+  type Tag,
+} from '../api'
 
 // Standalone demo only. The connected app gets these results from the Java services.
 const month = (date: string) => date.slice(0, 7)
@@ -62,7 +71,8 @@ function totals(rows: Entry[], from: string, to: string) {
     day[field] += amount
     days.set(date, day)
     months.get(month(date))![field] += amount
-    if (type === 'EXPENSE') for (const id of tagIds) tags.set(id, (tags.get(id) ?? 0) + amount)
+    // Each tag belongs to one type. The chart selects a set without changing the cash totals.
+    for (const id of tagIds) tags.set(id, (tags.get(id) ?? 0) + amount)
   }
   const daily = [...days.values()].sort((a, b) => a.date.localeCompare(b.date))
   const byTag = [...tags]
@@ -85,12 +95,11 @@ function project(entries: Entry[], payments: Payment[], now: string, until: stri
 
   const tomorrow = plusDays(now, 1)
   const upcoming: Dashboard['upcoming'] = []
-  const costs = new Map<string, number>()
   for (const payment of payments) {
+    const { id: recurringPaymentId, name, type, amount, tagIds } = payment
     let date = nextDate(payment, tomorrow)
     while (date && date <= until) {
-      upcoming.push({ recurringPaymentId: payment.id, name: payment.name, date, amount: payment.amount })
-      costs.set(date, (costs.get(date) ?? 0) + payment.amount)
+      upcoming.push({ recurringPaymentId, name, type, date, amount, tagIds })
       date = nextDate(payment, plusDays(date, 1))
     }
   }
@@ -104,14 +113,21 @@ function project(entries: Entry[], payments: Payment[], now: string, until: stri
   const estimate = (units: bigint) => (divisor ? Number((total * units + divisor / 2n) / divisor) : 0)
   const monthlyAverage = estimate(perMonth)
   const forecast = [{ date: now, balance: currentBalance }]
-  let units = 0n,
+  let next = 0,
+    units = 0n,
+    scheduledIncome = 0,
     scheduledExpense = 0,
     irregularExpense = 0
   for (let date = tomorrow; date <= until; date = plusDays(date, 1)) {
-    scheduledExpense += costs.get(date) ?? 0
+    // Walk sorted occurrences once. Keep both gross amounts even when they fall on the same day.
+    while (upcoming[next]?.date === date) {
+      const item = upcoming[next++]
+      if (item.type === 'INCOME') scheduledIncome += item.amount
+      else scheduledExpense += item.amount
+    }
     units += perMonth / BigInt(daysIn(month(date)))
     irregularExpense = estimate(units)
-    forecast.push({ date, balance: currentBalance - scheduledExpense - irregularExpense })
+    forecast.push({ date, balance: currentBalance + scheduledIncome - scheduledExpense - irregularExpense })
   }
   const basis = historyMonths
     ? `지난 ${historyMonths}개월의 비정기 지출 월평균 ${monthlyAverage.toLocaleString('ko-KR')}원을 각 달의 일수로 나눠 적용합니다.`
@@ -119,10 +135,11 @@ function project(entries: Entry[], payments: Payment[], now: string, until: stri
   const explanation =
     until === now
       ? '오늘까지 등록한 전체 수입에서 전체 지출을 뺀 잔액입니다.'
-      : `전체 잔액에서 내일부터 ${until}까지의 정기결제 예정액과 예상 비정기 지출을 뺍니다. ${basis}`
+      : `현재 잔액에 내일부터 ${until}까지의 정기 수입을 더하고 정기 지출과 예상 비정기 지출을 뺍니다. ${basis}`
   return {
     currentBalance,
     projectedBalance: forecast.at(-1)!.balance,
+    scheduledIncome,
     scheduledExpense,
     irregularExpense,
     historyMonths,

@@ -1,12 +1,34 @@
 # Hoo Ledger
 
+[Open the live demo](https://bosskun1201.github.io/hoo-ledger/) · [Architecture](docs/architecture.md) · [Design decisions](docs/design-trace.md) · [Verification](docs/verification.md)
+
+A personal ledger for tracking income, expenses and upcoming transactions in Korean won. English opens by default. Choose **한국어** in the header to switch languages. The browser remembers this preference.
+
+![English ledger with the monthly totals and calendar](docs/screens/11-english.png)
+
+## Try a recurring paycheck
+
+1. Go to **Tags → Add tag → Income** and create a tag such as Tutoring.
+2. In **Recurring → Add schedule**, select **Income**, choose **Monthly**, set a future date and select the tag.
+3. Check the projected balance in **Analysis**. The schedule changes the forecast. Select **Record** on payday to add a transaction to the actual balance. The income charts show recorded deposits by month and by tag.
+
+The Pages demo keeps example data in memory and resets on refresh. For the Spring Boot API and PostgreSQL, run [Start-HooLedger.cmd](Start-HooLedger.cmd) on Windows with JDK 21+ and Node.js 22.12+ installed, then open [localhost:8080](http://localhost:8080). Use `Start-HooLedger.cmd -Build` after updating an existing checkout.
+
+The six Java modules keep their original dependency graph. [V2](backend/src/main/resources/db/migration/V2__tag_types.sql) separates shared tags into income and expense trees while preserving transaction links. [V3](backend/src/main/resources/db/migration/V3__recurring_income.sql) checks that linked schedules, tags and entries match both owner and type. [BalanceProjection](backend/src/main/java/com/hooledger/analytics/BalanceProjection.java) adds scheduled income and subtracts scheduled and estimated one-time expenses.
+
+English text uses [Libron v0.33](https://github.com/nicoverbruggen/libron/releases/tag/v0.33) by Nico Verbruggen. The unmodified web fonts and [SIL Open Font License](frontend/public/fonts/libron/LICENSE.txt) are bundled. Korean text uses Pretendard.
+
+## 한국어 안내
+
 거래 한 건을 여러 태그로 분류하고, 달력과 그래프에서 지출과 예상 잔액을 확인하는 개인용 웹 가계부입니다. 제안서의 SA Ledger와 HW3의 Hoo Ledger를 바탕으로 구현했습니다.
 
-**[GitHub Pages 데모 열기](https://bosskun1201.github.io/hoo-ledger/)** · 가입 없이 가상 데이터로 거래를 추가하고 태그로 검색하거나, 정기결제를 중지해 예상 잔액의 변화를 확인할 수 있습니다.
+상단에서 **한국어**를 선택할 수 있습니다. 태그와 정기 거래는 수입과 지출로 구분합니다. 정기 거래에 급여를 추가하면 예상 잔액이 바뀝니다. 실제 입금일에 **거래 기록**을 눌러 저장하면 현재 잔액과 월 수입에 포함됩니다.
+
+**[GitHub Pages 데모 열기](https://bosskun1201.github.io/hoo-ledger/)** · 가입 없이 가상 데이터로 거래를 추가하고 태그로 검색하거나, 정기 수입이나 지출을 중지해 예상 잔액의 변화를 확인할 수 있습니다.
 
 | 실행 환경 | 데이터와 계정 | 사용 목적 |
 |---|---|---|
-| GitHub Pages | 브라우저 메모리에서만 동작하며 새로고침하면 초기화됩니다. 로그인과 서버 저장은 없습니다. | 입력, 검색, 달력, 분석, 태그, 정기결제, CSV 체험 |
+| GitHub Pages | 브라우저 메모리에서만 동작하며 새로고침하면 초기화됩니다. 로그인과 서버 저장은 없습니다. | 입력, 검색, 달력, 분석, 수입·지출별 태그, 정기 거래, CSV 체험 |
 | 전체 프로젝트 | Spring Boot REST API, 세션 인증, PostgreSQL 저장 | 실제 모듈 경계, 소유권, 트랜잭션, 통합 테스트 확인 |
 
 ![Hoo Ledger의 월별 달력과 거래 내역](docs/screens/02-ledger.png)
@@ -43,7 +65,7 @@ ImportExport ──→ Ledger
 Identity         세션에 owner를 저장
 ```
 
-대표 흐름은 [LedgerController.create](backend/src/main/java/com/hooledger/ledger/internal/LedgerController.java#L26) → [LedgerService.create](backend/src/main/java/com/hooledger/ledger/LedgerService.java#L41) → [LedgerTransaction.validate](backend/src/main/java/com/hooledger/ledger/LedgerTransaction.java#L36) → [TaggingService.verifyTags](backend/src/main/java/com/hooledger/tagging/TaggingService.java#L68) → [TransactionRepositoryPort](backend/src/main/java/com/hooledger/ledger/internal/TransactionRepositoryPort.java) → [JdbcTransactionAdapter](backend/src/main/java/com/hooledger/ledger/internal/JdbcTransactionAdapter.java)입니다. 응용 서비스가 거래와 연결 행의 커밋 범위를 정합니다.
+대표 흐름은 [LedgerController.create](backend/src/main/java/com/hooledger/ledger/internal/LedgerController.java#L26) → [LedgerService.create](backend/src/main/java/com/hooledger/ledger/LedgerService.java#L41) → [LedgerTransaction.validate](backend/src/main/java/com/hooledger/ledger/LedgerTransaction.java#L36) → [TaggingService.verifyTags](backend/src/main/java/com/hooledger/tagging/TaggingService.java#L76) → [TransactionRepositoryPort](backend/src/main/java/com/hooledger/ledger/internal/TransactionRepositoryPort.java) → [JdbcTransactionAdapter](backend/src/main/java/com/hooledger/ledger/internal/JdbcTransactionAdapter.java)입니다. 응용 서비스가 거래와 연결 행의 커밋 범위를 정합니다.
 
 - [ArchitectureTest](backend/src/test/java/com/hooledger/ArchitectureTest.java)는 Spring Modulith로 순환·내부 접근·허용되지 않은 의존을 확인하고 실제 그래프를 HW3와 비교합니다.
 - [LayerRulesTest](backend/src/test/java/com/hooledger/LayerRulesTest.java)는 ArchUnit으로 컨트롤러의 저장소 직접 호출, 서비스의 기술 구현 의존, 도메인의 프레임워크 의존을 확인합니다.
@@ -59,7 +81,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File scripts/boundary-d
 
 ## 개발과 검증
 
-[backend](backend)에는 Java 21, Spring Boot, Spring Modulith, Spring Security, Spring JDBC, Flyway를 사용합니다. [frontend](frontend)는 React, TypeScript, Chart.js, Vite입니다. 화면은 REST만 사용합니다. API는 [마이그레이션](backend/src/main/resources/db/migration/V1__ledger.sql)으로 DB를 초기화합니다.
+[backend](backend)에는 Java 21, Spring Boot, Spring Modulith, Spring Security, Spring JDBC, Flyway를 사용합니다. [frontend](frontend)는 React, TypeScript, Chart.js, Vite입니다. 전체 앱의 화면은 REST API에 연결됩니다. API는 [마이그레이션](backend/src/main/resources/db/migration/V1__ledger.sql)으로 DB를 초기화합니다.
 
 ```powershell
 # 백엔드 전체 테스트. 별도 임시 PostgreSQL을 사용합니다.
@@ -87,7 +109,7 @@ Docker가 있는 환경에서는 Windows 앱을 종료하고 루트에서 `docke
 ```powershell
 npm.cmd ci --prefix frontend
 npm.cmd run build:pages --prefix frontend
-npm.cmd run test:e2e --prefix frontend -- pages.spec
+npm.cmd run test:e2e --prefix frontend -- pages.spec income.spec --grep "GitHub Pages"
 ```
 
 배포 대상은 `frontend/pages-dist`입니다. [브라우저 테스트](frontend/tests/pages.spec.ts)는 새로고침 후 초기화 여부와 서버 API 요청이 없는지 확인합니다.

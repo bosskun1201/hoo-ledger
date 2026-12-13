@@ -3,6 +3,7 @@ import { today, plusDays } from '../src/api'
 
 test('HW3 p.11 · 100,000 won of actual income, 10,000 due tomorrow', async ({ page: p }) => {
   const button = (name: string) => p.getByRole('button', { name, exact: true })
+  await p.addInitScript(() => localStorage.setItem('hoo-ledger.language', 'ko'))
   await p.goto('/')
   await button('회원가입').click()
   await p.getByLabel('이메일').fill('forecast-' + Date.now() + '@example.test')
@@ -14,9 +15,9 @@ test('HW3 p.11 · 100,000 won of actual income, 10,000 due tomorrow', async ({ p
   await p.getByLabel('상호명', { exact: true }).fill('장학금')
   await button('저장').click()
   await expect(p.locator('.stat.balance')).toContainText('100,000원')
-  await button('정기결제').click()
-  await button('정기결제 추가').click()
-  await p.getByLabel('결제 이름').fill('음악 구독')
+  await button('정기 거래').click()
+  await button('정기 거래 추가').click()
+  await p.getByLabel('정기 거래 이름').fill('음악 구독')
   await p.getByLabel('금액 (원)').fill('10000')
   await p.getByLabel('시작일').fill(plusDays(today(), 1))
   await button('저장').click()
@@ -31,7 +32,7 @@ test('HW3 p.11 · 100,000 won of actual income, 10,000 due tomorrow', async ({ p
       .locator('#forecast')
       .screenshot({ path: '../docs/screens/10-hw3.png', style: '.toast{display:none}' })
   }
-  await button('정기결제').click()
+  await button('정기 거래').click()
   await button('중지').click()
   await expect(button('재개')).toBeVisible()
   await button('분석').click()

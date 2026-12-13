@@ -1,5 +1,9 @@
 import { test, expect, type Page } from '@playwright/test'
 
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('hoo-ledger.language', 'ko'))
+})
+
 function button(p: Page, name: string) {
   return p.getByRole('button', { name, exact: true })
 }
@@ -60,7 +64,7 @@ test('FR-01 to FR-07 · tag rules, ledger changes, projection and CSV replay', a
   await expect(p.getByRole('alert')).toContainText('하위 태그')
   await capture(p, '04-cycle')
   await button(p, '취소').click()
-  await button(p, '정기결제').click()
+  await button(p, '정기 거래').click()
   await capture(p, '09-schedules')
   await button(p, '중지').first().click()
   await expect(button(p, '재개')).toHaveCount(1)
@@ -101,7 +105,7 @@ test('NFR-02 · sign up and create one transaction at mobile width', async ({ pa
   await p.getByLabel('비밀번호').fill('test-only-1234')
   await button(p, '로그인').click()
   await expect(p.locator('.entry')).toContainText('커피')
-  for (const tab of ['가계부', '분석', '태그', '정기결제', 'CSV']) {
+  for (const tab of ['가계부', '분석', '태그', '정기 거래', 'CSV']) {
     await button(p, tab).click()
     await settled(p)
     expect(await p.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)

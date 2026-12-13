@@ -58,6 +58,30 @@ class LedgerIntegrationTest {
     }
 
     @Test
+    void incomeAndExpenseTagsStaySeparateWhenEditingOrAggregating() {
+        UUID owner = account();
+        UUID food = tagging.createTag(owner, new TaggingService.Command("Food", null, null)).id();
+        UUID salary = tagging.createTag(owner, new TaggingService.Command("Salary", null, null, "INCOME")).id();
+        var day = LocalDate.of(2024, 2, 1);
+        var income = new TransactionCommand("INCOME", BigDecimal.TEN, day, "Payroll", "", null, List.of(salary));
+        var expense = new TransactionCommand("EXPENSE", BigDecimal.ONE, day, "Lunch", "", null, List.of(food));
+        var all = new SearchCriteria(day, day, null, null);
+        var entry = ledger.create(owner, expense);
+        ledger.create(owner, income);
+        assertThat(ledger.tagTotals(owner, all)).containsExactlyInAnyOrder(
+                new TagTotal(food, BigDecimal.ONE), new TagTotal(salary, BigDecimal.TEN));
+        ledger.update(owner, entry.id(), income);
+        jdbc.execute("SET CONSTRAINTS ALL IMMEDIATE");
+        assertThat(ledger.get(owner, entry.id()).tagIds()).containsExactly(salary);
+        assertThat(ledger.tagTotals(owner, all)).containsExactly(new TagTotal(salary, BigDecimal.valueOf(20)));
+
+        assertThatIllegalArgumentException().isThrownBy(() -> ledger.create(owner,
+                new TransactionCommand("INCOME", BigDecimal.TEN, day, "Payroll", "", null, List.of(food))));
+        assertThatIllegalArgumentException().isThrownBy(() -> ledger.update(owner, entry.id(),
+                new TransactionCommand("EXPENSE", BigDecimal.ONE, day, "Lunch", "", null, List.of(salary))));
+    }
+
+    @Test
     void historyPreservesIncomeOnlyMonthsButSkipsEmptyMonths() {
         UUID owner = account();
         var day = LocalDate.of(2024, 1, 1);

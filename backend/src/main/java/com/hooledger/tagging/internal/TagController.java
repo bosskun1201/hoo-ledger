@@ -41,7 +41,8 @@ class TagController {
     }
 
     @GetMapping("/suggestions")
-    List<Suggestion> suggest(@SessionAttribute("owner") UUID owner, @RequestParam String merchant) {
-        return service.suggest(owner, merchant);
+    List<Suggestion> suggest(@SessionAttribute("owner") UUID owner, @RequestParam String merchant,
+                             @RequestParam(defaultValue = "EXPENSE") String type) {
+        return service.suggest(owner, merchant, type);
     }
 }

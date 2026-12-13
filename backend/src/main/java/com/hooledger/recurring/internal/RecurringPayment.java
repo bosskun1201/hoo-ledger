@@ -5,17 +5,26 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 /** FR-04. Each date is computed from the original billing day, including after short months. */
 public record RecurringPayment(
         UUID id, UUID ownerId, String name, BigDecimal amount, BillingCycle cycle,
-        int anchorDay, LocalDate startDate, boolean active) {
+        int anchorDay, LocalDate startDate, boolean active, String type, List<UUID> tagIds) {
 
     private static final BigDecimal MAX_WON = new BigDecimal("999999999999999");
 
     public RecurringPayment {
+        if (!"EXPENSE".equals(type) && !"INCOME".equals(type)) {
+            throw new IllegalArgumentException("수입 또는 지출을 선택하세요.");
+        }
+        if (tagIds.stream().anyMatch(Objects::isNull) || new HashSet<>(tagIds).size() != tagIds.size()) {
+            throw new IllegalArgumentException("비어 있거나 중복된 태그는 연결할 수 없습니다.");
+        }
+        tagIds = List.copyOf(tagIds);
         if (name == null || name.isBlank() || name.strip().length() > 100) {
             throw new IllegalArgumentException("정기결제 이름은 1~100자로 입력하세요.");
         }
@@ -37,13 +46,18 @@ public record RecurringPayment(
     }
 
     public RecurringPayment revise(String newName, BigDecimal newAmount, BillingCycle newCycle,
-                                   Integer newAnchor, LocalDate newStart, Boolean newActive) {
+                                   Integer newAnchor, LocalDate newStart, Boolean newActive,
+                                   String newType, List<UUID> newTags) {
+        if (newType != null && !type.equals(newType)) {
+            throw new IllegalArgumentException("정기 거래의 수입·지출 구분은 변경할 수 없습니다.");
+        }
         return new RecurringPayment(id, ownerId, newName, newAmount, newCycle,
-                newAnchor == null ? anchorDay : newAnchor, newStart, newActive == null ? active : newActive);
+                newAnchor == null ? anchorDay : newAnchor, newStart, newActive == null ? active : newActive,
+                type, newTags == null ? tagIds : newTags);
     }
 
     public RecurringPayment pause() {
-        return new RecurringPayment(id, ownerId, name, amount, cycle, anchorDay, startDate, false);
+        return new RecurringPayment(id, ownerId, name, amount, cycle, anchorDay, startDate, false, type, tagIds);
     }
 
     private LocalDate dueIn(YearMonth month) {

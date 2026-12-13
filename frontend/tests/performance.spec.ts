@@ -34,6 +34,7 @@ test('NFR-05 · 5000 transactions to painted charts and projected balance', asyn
     expect((await result.json()).rows.every((r: { status: string }) => r.status === 'IMPORTED')).toBeTruthy()
   }
   expect((await (await request.get('/api/transactions')).json()).total).toBe(5000)
+  await page.addInitScript(() => localStorage.setItem('hoo-ledger.language', 'ko'))
   await page.goto('/')
   await expect(page.locator('.stat.balance')).toContainText('-500,000원')
 

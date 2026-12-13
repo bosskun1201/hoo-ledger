@@ -50,9 +50,6 @@ public record LedgerTransaction(
         if (c.note() != null && c.note().strip().length() > 500) {
             throw new IllegalArgumentException("메모는 500자 이내로 입력하세요.");
         }
-        if (c.recurringPaymentId() != null && !"EXPENSE".equals(c.type())) {
-            throw new IllegalArgumentException("정기결제는 지출에만 연결할 수 있습니다.");
-        }
         if (c.tagIds() != null && (c.tagIds().stream().anyMatch(Objects::isNull)
                 || new HashSet<>(c.tagIds()).size() != c.tagIds().size())) {
             throw new IllegalArgumentException("비어 있거나 중복된 태그는 연결할 수 없습니다.");

@@ -4,11 +4,11 @@ HW3의 네 그림을 구현에 맞게 갱신한 Mermaid 원본이다. 그림 1~3
 
 브라우저에서 [도메인](figures/diagram-1.svg), [응용 서비스](figures/diagram-2.svg), [포트와 전략](figures/diagram-3.svg), [거래 저장](figures/diagram-4.svg), [조회·삭제](figures/diagram-5.svg), [시스템 구성](figures/diagram-6.svg), [배치](figures/diagram-7.svg) 그림을 개별적으로 확대할 수 있다.
 
-## 그림 1. 계정, 거래, 태그와 정기결제 · FR-01~04
+## 그림 1. 계정, 거래, 태그와 정기 수입·지출 · FR-01~04
 
 ```mermaid
 classDiagram
-    direction TB
+    direction LR
     class UserAccount {
         UUID id
         String email
@@ -31,6 +31,7 @@ classDiagram
     class Tag {
         UUID id
         UUID ownerId
+        String type
         String name
         String color
         UUID parentId
@@ -41,10 +42,13 @@ classDiagram
         UUID ownerId
         UUID transactionId
         UUID tagId
+        String type
     }
     class RecurringPayment {
         UUID id
         UUID ownerId
+        String type
+        List~UUID~ tagIds
         String name
         BigDecimal amount
         BillingCycle cycle
@@ -61,14 +65,21 @@ classDiagram
     LedgerTransaction "1" -- "0..*" TransactionTag : 거래
     Tag "1" -- "0..*" TransactionTag : 태그
     Tag "0..*" --> "0..1" Tag : parentId
+    RecurringPayment "0..*" -- "0..*" Tag : recurring_payment_tags
     LedgerTransaction "0..*" --> "0..1" RecurringPayment : recurringPaymentId
 ```
 
-선은 데이터의 관계를 나타낸다. [LedgerTransaction](../backend/src/main/java/com/hooledger/ledger/LedgerTransaction.java)은 정기결제의 UUID만 보관한다. [DB 스키마](../backend/src/main/resources/db/migration/V1__ledger.sql)의 복합 외래 키가 거래와 정기결제의 소유자가 같은지 확인한다.
+선은 데이터의 관계를 나타낸다. [LedgerTransaction](../backend/src/main/java/com/hooledger/ledger/LedgerTransaction.java)은 실제 거래에 연결된 일정의 UUID를 보관한다. 금액은 항상 양수이고 `type`이 수입(`INCOME`)과 지출(`EXPENSE`)을 구분한다.
+
+| 스키마 변경 | 보장하는 규칙 |
+|---|---|
+| [V1 기본 원장](../backend/src/main/resources/db/migration/V1__ledger.sql) | 소유자 ID를 외래 키에 포함해 다른 계정의 데이터 연결을 막는다. |
+| [V2 태그 분리](../backend/src/main/resources/db/migration/V2__tag_types.sql) | 기존에 양쪽에서 쓰던 태그는 수입용 사본을 만든다. 부모와 자식, 거래와 태그의 소유자와 유형이 일치해야 한다. |
+| [V3 정기 수입](../backend/src/main/resources/db/migration/V3__recurring_income.sql) | 기존 일정은 지출로 유지한다. 일정과 태그, 실제 거래와 일정도 같은 소유자·유형끼리 연결한다. 일정의 태그를 바꿔도 과거 거래의 태그는 유지된다. |
 
 - 커피 4,500원에 **‘카페’와 ‘친구’ 두 태그**를 붙이면 거래 1행과 [TransactionTag](../backend/src/main/java/com/hooledger/ledger/internal/TransactionTag.java) 2행이 생긴다. 지출 총액은 4,500원이고, 두 태그의 통계에는 각각 4,500원이 잡힌다.
 - [Tag](../backend/src/main/java/com/hooledger/tagging/internal/Tag.java)는 자기 자신을 부모로 지정하는 요청을 막는다. [TagHierarchy.checkParent](../backend/src/main/java/com/hooledger/tagging/internal/TagHierarchy.java)는 조상 경로를 따라가 **여러 단계에 걸친 순환**도 막는다.
-- [RecurringPayment](../backend/src/main/java/com/hooledger/recurring/internal/RecurringPayment.java)는 **기준일 31일**을 보존한다. 평년의 1월 31일, 2월 28일, 3월 31일을 계산해도 실제 거래 수는 바뀌지 않는다.
+- [RecurringPayment](../backend/src/main/java/com/hooledger/recurring/internal/RecurringPayment.java)는 월간·연간 급여와 구독료에 같은 날짜 규칙을 적용한다. **매월 31일 급여**는 평년 2월 28일, 3월 31일로 계산한다. [일정 통합 테스트](../backend/src/test/java/com/hooledger/recurring/RecurringIntegrationTest.java)는 발생일에 수입 태그가 유지되고 지출 태그 연결이 거부되는지 확인한다.
 
 ## 그림 2. 여섯 응용 서비스의 호출 방향 · FR-01~07
 
@@ -96,9 +107,9 @@ classDiagram
         +createTag(owner, command)
         +update(owner, id, command)
         +deleteTag(owner, id)
-        +verifyTags(owner, tagIds)
+        +verifyTags(owner, tagIds, transactionType)
         +expand(owner, tagIds)
-        +suggest(owner, merchant)
+        +suggest(owner, merchant, type)
     }
     class RecurringService {
         +schedule(owner, command)
@@ -113,9 +124,10 @@ classDiagram
     class BalanceProjection {
         int historyMonths
         BigDecimal monthlyAverage
+        BigDecimal scheduledIncome
         BigDecimal scheduledExpense
         BigDecimal irregularExpense
-        calculate(today, until, currentBalance, history, scheduledByDay)
+        calculate(today, until, currentBalance, history, incomeByDay, expenseByDay)
         projectedBalance()
     }
     class ImportExportService {
@@ -128,14 +140,16 @@ classDiagram
     AnalyticsService --> LedgerService : 실제 거래 집계
     AnalyticsService --> RecurringService : 미래 일정
     AnalyticsService ..> BalanceProjection : 예상 잔액 계산
-    LedgerService --> TaggingService : 소유자 검증과 하위 태그 확장
+    LedgerService --> TaggingService : 소유자·유형 검증과 하위 태그 확장
 ```
 
 화살표는 호출자에서 대상 코드로 향한다. [IdentityController.WebSession](../backend/src/main/java/com/hooledger/identity/internal/IdentityController.java)은 세션에 사용자 ID를 담고, 각 컨트롤러가 `@SessionAttribute("owner")`로 꺼낸다. 그래서 Ledger에서 Identity의 회원 저장소를 호출하는 선이 없다.
 
-[Analytics의 모듈 선언](../backend/src/main/java/com/hooledger/analytics/package-info.java)은 Ledger와 Recurring을, [Ledger의 선언](../backend/src/main/java/com/hooledger/ledger/package-info.java)은 Tagging을 허용한다. [AnalyticsService.dashboard](../backend/src/main/java/com/hooledger/analytics/AnalyticsService.java)는 같은 DB 스냅샷에서 두 서비스의 공개 연산을 호출한다. 기간·상호명·태그 필터는 소비 통계에 적용하고, 잔액은 해당 계정 전체를 기준으로 계산한다.
+[Analytics](../backend/src/main/java/com/hooledger/analytics/package-info.java)는 Ledger와 Recurring을, [Ledger](../backend/src/main/java/com/hooledger/ledger/package-info.java)는 Tagging을, [ImportExport](../backend/src/main/java/com/hooledger/importexport/package-info.java)는 Ledger를 호출한다. [Recurring](../backend/src/main/java/com/hooledger/recurring/package-info.java)은 다른 모듈의 Java 코드를 참조하지 않는다. 일정과 태그 연결은 [전용 저장소](../backend/src/main/java/com/hooledger/recurring/internal/JdbcRecurringRepository.java)가 한 트랜잭션에서 저장하고 DB가 복합 외래 키로 검사한다.
 
-현재 잔액 100,000원, 내일 정기결제 10,000원, 완료된 달의 비정기 지출 이력이 없으면 **내일의 예상 잔액은 90,000원**이다. [AnalyticsModuleTest](../backend/src/test/java/com/hooledger/analytics/AnalyticsModuleTest.java)는 같은 조회를 반복한 후 잔액, 원래 거래 수, 다른 계정의 결과를 확인한다.
+[AnalyticsService.dashboard](../backend/src/main/java/com/hooledger/analytics/AnalyticsService.java)는 같은 DB 스냅샷에서 두 서비스의 공개 연산을 호출한다. 기간·상호명·태그 필터는 수입·지출 통계에 적용하고, 잔액은 계정 전체를 기준으로 계산한다.
+
+**예상 잔액 = 현재 잔액 + 예정 수입 − 예정 지출 − 예상 비정기 지출**이다. 내일부터 기준일까지의 일정을 반영한다. [AnalyticsModuleTest](../backend/src/test/java/com/hooledger/analytics/AnalyticsModuleTest.java)에서 현재 잔액 50만 원에 다음 급여 50만 원과 같은 날 청구될 5만 원을 반영하면 95만 원이다. 급여 일정을 중지하면 45만 원이 된다. 두 경우 모두 실제 거래는 1건으로 유지된다.
 
 ## 그림 3. 저장 포트, 입력 어댑터, 추천 전략 · FR-02·06·07
 
@@ -172,7 +186,7 @@ classDiagram
 |---|---|---|
 | 거래를 저장하는 SQL | [JdbcTransactionAdapter](../backend/src/main/java/com/hooledger/ledger/internal/JdbcTransactionAdapter.java) | [TransactionRepositoryPort](../backend/src/main/java/com/hooledger/ledger/internal/TransactionRepositoryPort.java)가 소유자와 거래를 전달한다. 거래 도메인은 JDBC를 호출하지 않는다. |
 | 외부 파일 형식 | [CsvTransactionAdapter](../backend/src/main/java/com/hooledger/importexport/internal/CsvTransactionAdapter.java) | 파일 해시와 레코드 번호로 행의 키를 만든다. [ImportExportService.saveOne](../backend/src/main/java/com/hooledger/importexport/ImportExportService.java)은 소유자별 중복 키 기록과 거래 등록을 한 행씩 묶어 처리한다. |
-| 추천 규칙 | [MerchantKeywordStrategy](../backend/src/main/java/com/hooledger/tagging/internal/MerchantKeywordStrategy.java) | 상호명과 소유자 태그를 받아 추천 ID와 이유를 돌려준다. 사용자가 고른 태그만 저장 요청에 포함한다. |
+| 추천 규칙 | [MerchantKeywordStrategy](../backend/src/main/java/com/hooledger/tagging/internal/MerchantKeywordStrategy.java) | [TaggingService.suggest](../backend/src/main/java/com/hooledger/tagging/TaggingService.java)가 소유자와 거래 유형에 맞는 후보만 전략에 넘긴다. 사용자가 고른 태그만 저장한다. |
 
 ## 그림 4. 여러 태그를 붙인 거래 등록·수정 · FR-02·03
 
@@ -198,8 +212,8 @@ sequenceDiagram
         A-->>L: 기존 거래
         L->>L: LedgerTransaction.revise
     end
-    L->>T: verifyTags(owner, tagIds)
-    T-->>L: 태그 소유자 및 중복 검증 완료
+    L->>T: verifyTags(owner, tagIds, transactionType)
+    T-->>L: 소유자·유형 일치 및 중복 검증 완료
     L->>A: insert 또는 update
     A->>DB: 거래 저장
     opt 수정인 경우
@@ -260,7 +274,7 @@ sequenceDiagram
 
 ## 그림 6. 시스템 구성과 프레임워크 경계
 
-녹색은 프로젝트 코드와 산출물, 회색은 기존 기술이다. 외부 요청은 REST로 들어오고, 서버 내부에서는 Java 메서드를 호출한다. [ArchitectureTest](../backend/src/test/java/com/hooledger/ArchitectureTest.java)는 Spring Modulith의 `verify()`를 실행하고 여섯 모듈의 이름을 검사한다.
+녹색은 프로젝트 코드와 산출물, 회색은 기존 기술이다. 외부 요청은 REST로 들어오고, 서버 내부에서는 Java 메서드를 호출한다. [ArchitectureTest](../backend/src/test/java/com/hooledger/ArchitectureTest.java)는 Spring Modulith의 `verify()`를 실행하고 여섯 모듈과 네 개의 직접 의존이 HW3의 설계와 일치하는지 검사한다.
 
 ```mermaid
 flowchart TB
@@ -343,6 +357,7 @@ flowchart TB
 | HW3 설계안 | 구현 | 이유와 확인 지점 |
 |---|---|---|
 | 태그의 이름 변경과 부모 변경을 각각 서비스로 호출 | `TaggingService.update`가 `Tag.rename`과 `Tag.reparent`를 함께 호출 | [lockAndRead](../backend/src/main/java/com/hooledger/tagging/TaggingService.java)로 소유자별 잠금을 잡은 뒤 부모 경로를 확인하고 한 번에 저장한다. |
+| 정기 지출 중심의 일정과 공용 태그 | 수입·지출별 태그 트리와 월간·연간 일정 | 급여와 구독료에 날짜 계산을 재사용한다. [태그 테스트](../backend/src/test/java/com/hooledger/tagging/TaggingIntegrationTest.java)에서 이름이 같아도 추천과 부모 연결이 각 유형 안에서만 이뤄지는지 확인한다. |
 | 정기결제의 `nextDate`를 상태로 표현 | `startDate`와 `anchorDay`를 보존하고 조회 시 `nextDate(from)` 계산 | [JdbcRecurringRepository](../backend/src/main/java/com/hooledger/recurring/internal/JdbcRecurringRepository.java)는 `next_date` 열에 최초 기준 날짜를 보관한다. 2월의 짧은 말일 때문에 3월 기준일이 바뀌는 문제를 피한다. |
 | `AnalyticsService.projectBalance`에 잔액 계산을 배치 | 서비스가 데이터를 모으고 [BalanceProjection.calculate](../backend/src/main/java/com/hooledger/analytics/BalanceProjection.java)가 계산 | 지난 최대 3개 완료 월의 평균을 월별 일수에 따라 배분한다. [단위 테스트](../backend/src/test/java/com/hooledger/analytics/BalanceProjectionTest.java)에서 윤년과 누적 원 단위 반올림을 DB 없이 재현한다. |
 | 선택 기능으로 제안한 CSV와 규칙 기반 태그 추천 | 그림 3의 입력 어댑터와 추천 전략으로 구현 | 외부 입력과 추천을 바꿔도 거래 규칙을 그대로 사용한다. 실제 은행 연동은 향후 범위다. |

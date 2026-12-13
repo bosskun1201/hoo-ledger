@@ -14,7 +14,7 @@ class BalanceProjectionTest {
     @Test
     void includesTomorrowThroughTheEndAndTreatsMissingHistoryAsZero() {
         LocalDate today = LocalDate.of(2026, 12, 31);
-        var result = BalanceProjection.calculate(today, today.plusDays(2), valueOf(100_000), Map.of(),
+        var result = BalanceProjection.calculate(today, today.plusDays(2), valueOf(100_000), Map.of(), Map.of(),
                 Map.of(today, valueOf(20_000), today.plusDays(1), valueOf(6_000),
                         today.plusDays(2), valueOf(4_000), today.plusDays(3), valueOf(100)));
 
@@ -28,6 +28,19 @@ class BalanceProjectionTest {
     }
 
     @Test
+    void scheduledIncomeAddsToBalanceOnlyOnItsDueDateAndDoesNotMaskExpenses() {
+        LocalDate today = LocalDate.of(2026, 12, 31);
+        LocalDate payday = today.plusDays(2);
+        var projection = BalanceProjection.calculate(today, payday, valueOf(1_000), Map.of(),
+                Map.of(today, valueOf(1_000), payday, valueOf(10_000), payday.plusDays(1), valueOf(100)),
+                Map.of(payday, valueOf(2_000)));
+        assertThat(projection.scheduledIncome()).isEqualByComparingTo("10000");
+        assertThat(projection.scheduledExpense()).isEqualByComparingTo("2000");
+        assertThat(projection.forecast().get(1).balance()).isEqualByComparingTo("1000");
+        assertThat(projection.projectedBalance()).isEqualByComparingTo("9000");
+    }
+
+    @Test
     void countsEmptyMonthsWithinTheWindowAndProratesEachCalendarMonth() {
         LocalDate today = LocalDate.of(2024, 1, 30);
         var history = Map.of(YearMonth.of(2023, 9), valueOf(100_000),
@@ -35,7 +48,7 @@ class BalanceProjectionTest {
                 YearMonth.of(2023, 12), valueOf(25_940),
                 YearMonth.of(2024, 1), valueOf(200_000));
         var result = BalanceProjection.calculate(today, LocalDate.of(2024, 3, 2), valueOf(30_000),
-                history, Map.of(LocalDate.of(2024, 2, 29), valueOf(900)));
+                history, Map.of(), Map.of(LocalDate.of(2024, 2, 29), valueOf(900)));
 
         // (28,000 + 0 + 25,940) / 3 = 17,980. Jan 31 + all of leap February + Mar 1–2.
         assertThat(result.historyMonths()).isEqualTo(3);
@@ -50,7 +63,7 @@ class BalanceProjectionTest {
     void roundsTheCumulativeEstimateOnlyOnceEvenWhenTheDisplayedAverageIsZero() {
         LocalDate today = LocalDate.of(2025, 4, 30);
         var result = BalanceProjection.calculate(today, LocalDate.of(2025, 7, 31), ZERO,
-                Map.of(YearMonth.of(2025, 1), valueOf(1)), Map.of());
+                Map.of(YearMonth.of(2025, 1), valueOf(1)), Map.of(), Map.of());
         assertThat(result.monthlyAverage()).isZero();
         assertThat(result.forecast().get(45).balance()).isZero();
         assertThat(result.forecast().get(46).balance()).isEqualByComparingTo("-1");
@@ -62,7 +75,7 @@ class BalanceProjectionTest {
         LocalDate today = LocalDate.of(2025, 1, 31);
         LocalDate end = LocalDate.of(2025, 2, 28);
         var result = BalanceProjection.calculate(today, end, ZERO, Map.of(YearMonth.of(2024, 12), valueOf(1_000)),
-                Map.of(end, valueOf(5_000)));
+                Map.of(), Map.of(end, valueOf(5_000)));
         assertThat(result.historyMonths()).isOne();
         assertThat(result.irregularExpense()).isEqualByComparingTo("1000");
         assertThat(result.projectedBalance()).isEqualByComparingTo("-6000");

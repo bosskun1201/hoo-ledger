@@ -25,16 +25,17 @@ class JdbcTagRepository implements TagRepository {
     @Override
     public List<Tag> findAll(UUID owner) {
         return jdbc.query("""
-                select id, owner_id, name, color, parent_id from tags
+                select id, owner_id, name, color, parent_id, type from tags
                 where owner_id = ? order by name, id
                 """, (rs, row) -> new Tag(rs.getObject("id", UUID.class), rs.getObject("owner_id", UUID.class),
-                rs.getString("name"), rs.getString("color"), rs.getObject("parent_id", UUID.class)), owner);
+                rs.getString("name"), rs.getString("color"), rs.getObject("parent_id", UUID.class),
+                rs.getString("type")), owner);
     }
 
     @Override
     public void insert(Tag tag) {
-        jdbc.update("insert into tags(id, owner_id, name, color, parent_id) values (?, ?, ?, ?, ?)",
-                tag.id(), tag.ownerId(), tag.name(), tag.color(), tag.parentId());
+        jdbc.update("insert into tags(id, owner_id, name, color, parent_id, type) values (?, ?, ?, ?, ?, ?)",
+                tag.id(), tag.ownerId(), tag.name(), tag.color(), tag.parentId(), tag.type());
     }
 
     @Override

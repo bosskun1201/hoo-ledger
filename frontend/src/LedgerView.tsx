@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react'
 import { shortDate, today, won, plusDays, type Dashboard, type Entries, type Tag } from './api'
+import { t } from './language'
 import type { Edit } from './Editor'
 
 export function Summary({
@@ -25,12 +26,22 @@ export function Summary({
   open: () => void
 }) {
   const stats = [
-    ['현재 잔액', d.currentBalance, Wallet, 'balance'],
-    [analysis ? '기간 수입' : '월 수입', d.income, ArrowDownLeft, 'income'],
-    [analysis ? '기간 지출' : '월 지출', d.expense, ArrowUpRight, 'expense'],
+    [t('Current balance', '현재 잔액'), d.currentBalance, Wallet, 'balance'],
+    [
+      analysis ? t('Total income', '기간 수입') : t('Monthly income', '월 수입'),
+      d.income,
+      ArrowDownLeft,
+      'income',
+    ],
+    [
+      analysis ? t('Total expenses', '기간 지출') : t('Monthly expenses', '월 지출'),
+      d.expense,
+      ArrowUpRight,
+      'expense',
+    ],
   ] as const
   return (
-    <section className="summary card" aria-label="요약">
+    <section className="summary card" aria-label={t('Summary', '요약')}>
       {stats.map(([label, value, Icon, tone]) => (
         <div key={label} className={'stat ' + tone}>
           <span>
@@ -43,12 +54,14 @@ export function Summary({
       <button
         className="stat projection"
         onClick={
-          analysis ? () => document.getElementById('forecast')?.scrollIntoView({ behavior: 'smooth' }) : open
+          analysis
+            ? () => document.getElementById('forecast')?.scrollIntoView({ behavior: 'smooth' })
+            : open
         }
       >
         <span>
           <ChartNoAxesCombined size={17} />
-          {shortDate(d.projectUntil)} 예상 잔액
+          {t('Projected · ' + shortDate(d.projectUntil), shortDate(d.projectUntil) + ' 예상 잔액')}
           <ChevronRight size={14} />
         </span>
         <strong>{won(d.projectedBalance)}</strong>
@@ -86,7 +99,7 @@ export function Filters({ tags, value, onApply, range, onRange }: FiltersProps) 
         <div className="dates">
           <input
             type="date"
-            aria-label="시작일"
+            aria-label={t('Start date', '시작일')}
             name="from"
             required
             defaultValue={range.from}
@@ -96,7 +109,7 @@ export function Filters({ tags, value, onApply, range, onRange }: FiltersProps) 
           <input
             type="date"
             name="to"
-            aria-label="종료일"
+            aria-label={t('End date', '종료일')}
             required
             defaultValue={range.to}
             max="9999-12-31"
@@ -107,32 +120,39 @@ export function Filters({ tags, value, onApply, range, onRange }: FiltersProps) 
         <Search size={17} />
         <input
           type="search"
-          aria-label="상호명 검색"
+          aria-label={t('Search transactions', '상호명 검색')}
           value={text}
           maxLength={100}
           onChange={(e) => setText(e.target.value)}
-          placeholder="상호명 검색"
+          placeholder={t('Search', '상호명 검색')}
         />
       </label>
       <select
-        aria-label="태그 필터"
+        aria-label={t('Filter by tag', '태그 필터')}
         value={value.tagIds}
         onChange={(e) => onApply({ merchant: text, tagIds: e.target.value })}
       >
-        <option value="">전체 태그</option>
-        {tags.map((t) => (
-          <option key={t.id} value={t.id}>
-            {t.name}
-          </option>
-        ))}
+        <option value="">{t('All tags', '전체 태그')}</option>
+        {(['EXPENSE', 'INCOME'] as const).map((type) => {
+          const group = tags.filter((tag) => tag.type === type)
+          return group.length ? (
+            <optgroup key={type} label={type === 'INCOME' ? t('Income', '수입') : t('Expenses', '지출')}>
+              {group.map((tag) => (
+                <option key={tag.id} value={tag.id}>
+                  {tag.name}
+                </option>
+              ))}
+            </optgroup>
+          ) : null
+        })}
       </select>
-      <button className="outline">조회</button>
+      <button className="outline">{t('Search', '조회')}</button>
       {(value.merchant || value.tagIds) && (
         <button
           type="button"
           className="icon"
-          aria-label="검색 초기화"
-          title="검색 초기화"
+          aria-label={t('Clear search', '검색 초기화')}
+          title={t('Clear search', '검색 초기화')}
           onClick={() => {
             setText('')
             onApply({ merchant: '', tagIds: '' })
@@ -144,12 +164,32 @@ export function Filters({ tags, value, onApply, range, onRange }: FiltersProps) 
       {!range && (
         <span className="legend">
           <i />
-          수입
+          {t('Income', '수입')}
           <i />
-          지출
+          {t('Expenses', '지출')}
         </span>
       )}
     </form>
+  )
+}
+
+function CalendarAmount({ amount, income = false }: { amount: number; income?: boolean }) {
+  const sign = income ? '+' : '−'
+  const compact = new Intl.NumberFormat(t('en-US', 'ko-KR'), {
+    notation: 'compact',
+    maximumFractionDigits: 1,
+  }).format(amount)
+  return (
+    <small className={income ? 'income' : 'expense'} title={sign + won(amount)}>
+      <span className="exact">
+        {sign}
+        {amount.toLocaleString('ko-KR')}
+      </span>
+      <span className="abbreviated">
+        {sign}
+        {compact}
+      </span>
+    </small>
   )
 }
 
@@ -158,8 +198,8 @@ function Calendar({ data, day, select }: { data: Dashboard; day: string; select:
   const count = Math.ceil((offset + Number(data.to.slice(-2))) / 7) * 7
   const daily = new Map(data.daily.map((d) => [d.date, d]))
   return (
-    <section className="calendar card" aria-label="월별 거래 달력">
-      {Array.from('일월화수목금토', (w) => (
+    <section className="calendar card" aria-label={t('Monthly transactions', '월별 거래 달력')}>
+      {Array.from(t('Sun Mon Tue Wed Thu Fri Sat', '일 월 화 수 목 금 토').split(' '), (w) => (
         <b key={w}>{w}</b>
       ))}
       {Array.from({ length: count }, (_, i) => {
@@ -170,21 +210,20 @@ function Calendar({ data, day, select }: { data: Dashboard; day: string; select:
           <button
             key={date}
             aria-label={date}
+            aria-description={
+              d
+                ? [d.income && '+' + won(d.income), d.expense && '−' + won(d.expense)]
+                    .filter(Boolean)
+                    .join(', ')
+                : undefined
+            }
             className={date === today() ? 'today' : ''}
             aria-pressed={day === date}
             onClick={() => select(day === date ? '' : date)}
           >
             <span>{Number(date.slice(-2))}</span>
-            {!!d?.income && (
-              <small className="income" title={won(d.income)}>
-                +{d.income.toLocaleString('ko-KR')}
-              </small>
-            )}
-            {!!d?.expense && (
-              <small className="expense" title={won(d.expense)}>
-                −{d.expense.toLocaleString('ko-KR')}
-              </small>
-            )}
+            {!!d?.income && <CalendarAmount amount={d.income} income />}
+            {!!d?.expense && <CalendarAmount amount={d.expense} />}
           </button>
         )
       })}
@@ -212,7 +251,16 @@ type ViewProps = {
   edit: (edit: Edit) => void
 }
 
-export function LedgerView({ calendar, dashboard, entries, tags, day, select, changePage, edit }: ViewProps) {
+export function LedgerView({
+  calendar,
+  dashboard,
+  entries,
+  tags,
+  day,
+  select,
+  changePage,
+  edit,
+}: ViewProps) {
   const { items, total, page, size } = entries
   const pages = Math.ceil(total / size)
   return (
@@ -221,11 +269,15 @@ export function LedgerView({ calendar, dashboard, entries, tags, day, select, ch
       <section className="card history">
         <div className="row">
           <h2>
-            {day ? shortDate(day) + ' 거래' : '거래 내역'} <small>{total.toLocaleString()}건</small>
+            {day ? t('On ' + shortDate(day), shortDate(day) + ' 거래') : t('Transactions', '거래 내역')}{' '}
+            <small>
+              {total.toLocaleString()}
+              {t('', '건')}
+            </small>
           </h2>
           {day && (
             <button className="link" onClick={() => select('')}>
-              월 전체
+              {t('Full month', '월 전체')}
               <X size={14} />
             </button>
           )}
@@ -233,8 +285,13 @@ export function LedgerView({ calendar, dashboard, entries, tags, day, select, ch
         {!items.length && (
           <div className="empty">
             <Receipt />
-            <b>거래 내역이 없습니다</b>
-            <small>날짜나 검색 조건을 바꾸거나 거래를 추가해 보세요.</small>
+            <b>{t('No transactions', '거래 내역이 없습니다')}</b>
+            <small>
+              {t(
+                'Try a different date, clear the filters or add a transaction.',
+                '날짜나 검색 조건을 바꾸거나 거래를 추가해 보세요.',
+              )}
+            </small>
           </div>
         )}
         {items.map((item) => {
@@ -264,7 +321,7 @@ export function LedgerView({ calendar, dashboard, entries, tags, day, select, ch
           <div className="pager">
             <button
               className="icon"
-              aria-label="이전 페이지"
+              aria-label={t('Previous page', '이전 페이지')}
               disabled={page === 0}
               onClick={() => changePage(page - 1)}
             >
@@ -273,7 +330,7 @@ export function LedgerView({ calendar, dashboard, entries, tags, day, select, ch
             {page + 1} / {pages}
             <button
               className="icon"
-              aria-label="다음 페이지"
+              aria-label={t('Next page', '다음 페이지')}
               disabled={page + 1 >= pages}
               onClick={() => changePage(page + 1)}
             >

@@ -43,7 +43,7 @@ class TaggingIntegrationTest {
         UUID leaf = create(owner, "카페", middle);
 
         assertThat(service.expand(owner, List.of(root, leaf))).containsExactlyInAnyOrder(root, middle, leaf);
-        assertThatIllegalArgumentException().isThrownBy(() -> service.verifyTags(owner, List.of(leaf, leaf)));
+        assertThatIllegalArgumentException().isThrownBy(() -> service.verifyTags(owner, List.of(leaf, leaf), "EXPENSE"));
         assertThatIllegalArgumentException().isThrownBy(() -> service.update(owner, root, new Command("생활", null, leaf)));
         assertThatIllegalArgumentException().isThrownBy(() -> service.update(owner, leaf, new Command("카페", null, leaf)));
         assertThatIllegalArgumentException().isThrownBy(() -> service.deleteTag(owner, middle));
@@ -51,7 +51,7 @@ class TaggingIntegrationTest {
         service.update(owner, leaf, new Command("디저트", "#345abc", root));
         service.deleteTag(owner, middle);
         assertThat(service.expand(owner, List.of(root))).containsExactlyInAnyOrder(root, leaf);
-        assertThat(service.list(owner)).contains(new TaggingService.View(leaf, "디저트", "#345abc", root));
+        assertThat(service.list(owner)).contains(new TaggingService.View(leaf, "디저트", "#345abc", root, "EXPENSE"));
     }
 
     @Test
@@ -61,11 +61,11 @@ class TaggingIntegrationTest {
         UUID other = account();
         UUID mine = create(owner, "카페", null);
         UUID theirs = create(other, "카페", null);
-        assertThat(service.suggest(owner, "스타벅스 정릉점")).singleElement().satisfies(suggestion -> {
+        assertThat(service.suggest(owner, "스타벅스 정릉점", "EXPENSE")).singleElement().satisfies(suggestion -> {
             assertThat(suggestion.tagId()).isEqualTo(mine);
             assertThat(suggestion.reason()).contains("스타벅스");
         });
-        assertThatIllegalArgumentException().isThrownBy(() -> service.verifyTags(owner, List.of(theirs)));
+        assertThatIllegalArgumentException().isThrownBy(() -> service.verifyTags(owner, List.of(theirs), "EXPENSE"));
         assertThatIllegalArgumentException().isThrownBy(() -> service.expand(owner, List.of(theirs)));
         assertThatIllegalArgumentException().isThrownBy(() -> create(owner, "생활", theirs));
         assertThatThrownBy(() -> service.update(owner, theirs, new Command("변경", null, null)))
@@ -75,17 +75,41 @@ class TaggingIntegrationTest {
 
     @Test
     @Transactional
+    void suggestionsAndParentLinksStayWithinTheirTypeEvenForIdenticallyNamedTags() {
+        UUID owner = account();
+        UUID expense = create(owner, "Salary", null);
+        UUID income = service.createTag(owner, new Command("Salary", null, null, "INCOME")).id();
+        UUID child = service.createTag(owner, new Command("Bonus", null, income, "INCOME")).id();
+
+        assertThat(service.suggest(owner, "Monthly PAYROLL", "INCOME"))
+                .extracting(Suggestion::tagId).containsExactly(income);
+        assertThat(service.suggest(owner, "월급", "EXPENSE"))
+                .extracting(Suggestion::tagId).containsExactly(expense);
+        assertThat(service.expand(owner, List.of(income))).containsExactlyInAnyOrder(income, child);
+        assertThat(service.expand(owner, List.of(expense, income))).containsExactlyInAnyOrder(expense, income, child);
+        assertThat(service.update(owner, child, new Command("Bonus pay", null, income)).type()).isEqualTo("INCOME");
+        assertThatIllegalArgumentException().isThrownBy(() -> service.update(owner, child,
+                new Command("Bonus", null, null, "EXPENSE")));
+        assertThatIllegalArgumentException().isThrownBy(() -> service.update(owner, child,
+                new Command("Bonus", null, expense, "INCOME")));
+        assertThatIllegalArgumentException().isThrownBy(() -> create(owner, "Expense", income));
+        assertThatIllegalArgumentException().isThrownBy(() -> service.createTag(owner,
+                new Command("Other", null, null, "OTHER")));
+    }
+
+    @Test
+    @Transactional
     void replaceKeywordStrategyWithoutChangingLedger() {
         UUID owner = account();
         UUID tag = create(owner, "학교", null);
-        assertThat(service.suggest(owner, "학교")).isEmpty();
+        assertThat(service.suggest(owner, "학교", "EXPENSE")).isEmpty();
 
         TagSuggestionStrategy exactMatch = (merchant, candidates) -> candidates.stream()
                 .filter(candidate -> merchant.equals(candidate.name()))
                 .map(candidate -> new Suggestion(candidate.id(), "태그 이름과 일치"))
                 .toList();
         var alternate = new TaggingService(repository, exactMatch);
-        assertThat(alternate.suggest(owner, "학교")).containsExactly(new Suggestion(tag, "태그 이름과 일치"));
+        assertThat(alternate.suggest(owner, "학교", "EXPENSE")).containsExactly(new Suggestion(tag, "태그 이름과 일치"));
     }
 
     @Test

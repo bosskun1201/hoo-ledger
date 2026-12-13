@@ -13,10 +13,14 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 public class TaggingService {
-    public record Command(String name, String color, UUID parentId) {}
-    public record View(UUID id, String name, String color, UUID parentId) {
+    public record Command(String name, String color, UUID parentId, String type) {
+        public Command(String name, String color, UUID parentId) {
+            this(name, color, parentId, null);
+        }
+    }
+    public record View(UUID id, String name, String color, UUID parentId, String type) {
         static View of(Tag tag) {
-            return new View(tag.id(), tag.name(), tag.color(), tag.parentId());
+            return new View(tag.id(), tag.name(), tag.color(), tag.parentId(), tag.type());
         }
     }
 
@@ -41,7 +45,8 @@ public class TaggingService {
     @Transactional
     public View createTag(UUID owner, Command command) {
         var tag = new Tag(UUID.randomUUID(), owner, command.name(),
-                command.color() == null ? "#277C67" : command.color(), command.parentId());
+                command.color() == null ? "#277C67" : command.color(), command.parentId(),
+                command.type() == null ? "EXPENSE" : command.type());
         lockAndRead(owner).checkParent(tag);
         tags.insert(tag);
         return View.of(tag);
@@ -51,6 +56,9 @@ public class TaggingService {
     public View update(UUID owner, UUID id, Command command) {
         TagHierarchy tree = lockAndRead(owner);
         Tag original = tree.get(id);
+        if (command.type() != null && !original.type().equals(command.type())) {
+            throw new IllegalArgumentException("태그의 수입·지출 유형은 변경할 수 없습니다.");
+        }
         Tag changed = original.rename(command.name(), command.color() == null ? original.color() : command.color())
                 .reparent(command.parentId());
         tree.checkParent(changed);
@@ -65,9 +73,9 @@ public class TaggingService {
     }
 
     /** Ledger calls this before writing transaction-tag links. */
-    public void verifyTags(UUID owner, List<UUID> tagIds) {
+    public void verifyTags(UUID owner, List<UUID> tagIds, String transactionType) {
         if (!tagIds.isEmpty()) {
-            new TagHierarchy(tags.findAll(owner)).verifyTags(tagIds);
+            new TagHierarchy(tags.findAll(owner)).verifyLinks(tagIds, transactionType);
         }
     }
 
@@ -79,7 +87,10 @@ public class TaggingService {
         return new TagHierarchy(tags.findAll(owner)).expand(tagIds);
     }
 
-    public List<Suggestion> suggest(UUID owner, String merchant) {
-        return merchant.isBlank() ? List.of() : strategy.suggest(merchant, tags.findAll(owner));
+    public List<Suggestion> suggest(UUID owner, String merchant, String type) {
+        Tag.requireType(type);
+        if (merchant.isBlank()) return List.of();
+        var candidates = tags.findAll(owner).stream().filter(tag -> tag.type().equals(type)).toList();
+        return strategy.suggest(merchant, candidates);
     }
 }

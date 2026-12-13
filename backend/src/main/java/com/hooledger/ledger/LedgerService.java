@@ -40,7 +40,7 @@ public class LedgerService {
     @Transactional
     public LedgerTransaction create(UUID owner, TransactionCommand command) {
         var entry = LedgerTransaction.create(owner, command, LocalDate.now(clock));
-        tagging.verifyTags(owner, entry.tagIds());
+        tagging.verifyTags(owner, entry.tagIds(), entry.type());
         transactions.insert(entry);
         return entry;
     }
@@ -52,7 +52,7 @@ public class LedgerService {
     @Transactional
     public LedgerTransaction update(UUID owner, UUID id, TransactionCommand command) {
         var entry = get(owner, id).revise(command, LocalDate.now(clock));
-        tagging.verifyTags(owner, entry.tagIds());
+        tagging.verifyTags(owner, entry.tagIds(), entry.type());
         if (!transactions.update(entry)) throw notFound();
         return entry;
     }

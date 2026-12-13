@@ -7,6 +7,7 @@ import com.hooledger.recurring.BillingCycle;
 import com.hooledger.recurring.RecurringService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.modulith.test.ApplicationModuleTest;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,6 +19,7 @@ import java.util.UUID;
 
 import static java.math.BigDecimal.valueOf;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.modulith.test.ApplicationModuleTest.BootstrapMode.ALL_DEPENDENCIES;
 
 @ApplicationModuleTest(ALL_DEPENDENCIES)
@@ -30,6 +32,41 @@ class AnalyticsModuleTest {
     @Autowired RecurringService recurring;
     @Autowired JdbcTemplate jdbc;
     @Autowired Clock clock;
+
+    @Test
+    void postedSalaryCountsOnceAndNextPaydayAddsIncomeAlongsideBillsWithoutPostingAgain() {
+        UUID owner = newAccount();
+        LocalDate today = LocalDate.now(clock);
+        LocalDate payday = today.plusMonths(1);
+        var salary = recurring.schedule(owner, new RecurringService.Command("Salary", valueOf(500_000),
+                BillingCycle.MONTHLY, null, today, true, "INCOME", List.of()));
+        ledger.create(owner, new TransactionCommand("INCOME", valueOf(500_000), today, "Salary", "",
+                salary.id(), List.of()));
+        schedule(owner, payday, 40_000);
+        schedule(owner, payday, 10_000);
+
+        var forecast = analytics.dashboard(owner, NO_FILTER, payday);
+        assertThat(forecast.currentBalance()).isEqualByComparingTo("500000");
+        assertThat(forecast.income()).isEqualByComparingTo("500000");
+        assertThat(forecast.scheduledIncome()).isEqualByComparingTo("500000");
+        assertThat(forecast.scheduledExpense()).isEqualByComparingTo("50000");
+        assertThat(forecast.projectedBalance()).isEqualByComparingTo("950000");
+        assertThat(ledger.search(owner, NO_FILTER, 0, 20).total()).isOne();
+        recurring.pause(owner, salary.id());
+        var paused = analytics.dashboard(owner, NO_FILTER, payday);
+        assertThat(paused.scheduledIncome()).isZero();
+        assertThat(paused.projectedBalance()).isEqualByComparingTo("450000");
+    }
+
+    @Test
+    void expenseCannotBeBookedAgainstAnIncomeSchedule() {
+        UUID owner = newAccount();
+        LocalDate today = LocalDate.now(clock);
+        var salary = recurring.schedule(owner, new RecurringService.Command("Salary", valueOf(500_000),
+                BillingCycle.MONTHLY, null, today, true, "INCOME", List.of()));
+        var expense = new TransactionCommand("EXPENSE", valueOf(1_000), today, "Snack", "", salary.id(), List.of());
+        assertThatThrownBy(() -> ledger.create(owner, expense)).isInstanceOf(DataIntegrityViolationException.class);
+    }
 
     @Test
     void hw3ForecastIsRepeatableOwnerScopedAndNeverBooksARealTransaction() {

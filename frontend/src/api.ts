@@ -1,3 +1,5 @@
+import { t, message } from './language'
+
 export const origin = import.meta.env?.VITE_API_ORIGIN || ''
 let csrf = ''
 
@@ -29,8 +31,11 @@ export async function session() {
   return status.email
 }
 
-export type Tag = { id: string; name: string; parentId: string | null; color: string }
+export type Flow = 'EXPENSE' | 'INCOME'
+export type Tag = { type: Flow; id: string; name: string; parentId: string | null; color: string }
 export type Payment = {
+  type: Flow
+  tagIds: string[]
   id: string
   name: string
   amount: number
@@ -44,7 +49,7 @@ export type Entry = {
   id: string
   merchant: string
   note: string
-  type: 'EXPENSE' | 'INCOME'
+  type: Flow
   amount: number
   occurredOn: string
   tagIds: string[]
@@ -63,16 +68,32 @@ export type Dashboard = {
   byTag: { tagId: string; amount: number }[]
   currentBalance: number
   projectedBalance: number
+  historyMonths: number
+  monthlyAverage: number
+  scheduledIncome: number
   scheduledExpense: number
   irregularExpense: number
   forecast: { date: string; balance: number }[]
   explanation: string
-  upcoming: { recurringPaymentId: string; name: string; date: string; amount: number }[]
+  upcoming: {
+    type: Flow
+    tagIds: string[]
+    recurringPaymentId: string
+    name: string
+    date: string
+    amount: number
+  }[]
 }
 
-export const won = (amount: number) => amount.toLocaleString('ko-KR') + '원'
+export const won = (amount: number) =>
+  t(
+    (amount < 0 ? '−' : '') + '₩' + Math.abs(amount).toLocaleString('en-US'),
+    amount.toLocaleString('ko-KR') + '원',
+  )
 export const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date())
-export const shortDate = (date: string) => date.slice(5).replace('-', '.')
+const dateFormat = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+export const shortDate = (date: string) =>
+  t(dateFormat.format(new Date(date)), date.slice(5).replace('-', '.'))
 export const plusDays = (date: string, offset: number) =>
   new Date(Date.parse(date) + offset * 86400000).toISOString().slice(0, 10)
 export const monthAt = (month: string, offset: number) => {
@@ -81,4 +102,4 @@ export const monthAt = (month: string, offset: number) => {
   return date.toISOString().slice(0, 7)
 }
 export const lastDay = (month: string) => plusDays(monthAt(month, 1) + '-01', -1)
-export const errText = (e: unknown) => (e instanceof Error ? e.message : '연결을 확인해 주세요.')
+export const errText = (e: unknown) => message(e instanceof Error ? e.message : '연결을 확인해 주세요.')

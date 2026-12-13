@@ -19,14 +19,19 @@ class JdbcRecurringRepository implements RecurringRepository {
 
     // Keep the original first date in next_date. A query never advances the stored schedule.
     private static final String SELECT = """
-            select id, owner_id, name, amount, cycle, anchor_day, next_date, active
-            from recurring_payments where owner_id = ?
+            select p.*, array(
+                select link.tag_id from recurring_payment_tags link
+                where link.owner_id = p.owner_id and link.recurring_payment_id = p.id
+                order by link.tag_id
+            ) as tag_ids
+            from recurring_payments p where p.owner_id = ?
             """;
 
     private static final RowMapper<RecurringPayment> MAPPER = (rs, row) -> new RecurringPayment(
             rs.getObject("id", UUID.class), rs.getObject("owner_id", UUID.class),
             rs.getString("name"), rs.getBigDecimal("amount"), BillingCycle.valueOf(rs.getString("cycle")),
-            rs.getInt("anchor_day"), rs.getObject("next_date", LocalDate.class), rs.getBoolean("active"));
+            rs.getInt("anchor_day"), rs.getObject("next_date", LocalDate.class), rs.getBoolean("active"),
+            rs.getString("type"), List.of((UUID[]) rs.getArray("tag_ids").getArray()));
 
     @Override
     public List<RecurringPayment> findAll(UUID owner) {
@@ -42,10 +47,11 @@ class JdbcRecurringRepository implements RecurringRepository {
     @Override
     public void insert(RecurringPayment payment) {
         jdbc.update("""
-                insert into recurring_payments(id, owner_id, name, amount, cycle, anchor_day, next_date, active)
-                values (?, ?, ?, ?, ?, ?, ?, ?)
+                insert into recurring_payments(id, owner_id, name, amount, cycle, anchor_day, next_date, active, type)
+                values (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, payment.id(), payment.ownerId(), payment.name(), payment.amount(), payment.cycle().name(),
-                payment.anchorDay(), payment.startDate(), payment.active());
+                payment.anchorDay(), payment.startDate(), payment.active(), payment.type());
+        insertTags(payment);
     }
 
     @Override
@@ -56,5 +62,19 @@ class JdbcRecurringRepository implements RecurringRepository {
                 where owner_id = ? and id = ?
                 """, payment.name(), payment.amount(), payment.cycle().name(), payment.anchorDay(),
                 payment.startDate(), payment.active(), payment.ownerId(), payment.id());
+        jdbc.update("delete from recurring_payment_tags where owner_id = ? and recurring_payment_id = ?",
+                payment.ownerId(), payment.id());
+        insertTags(payment);
+    }
+
+    private void insertTags(RecurringPayment payment) {
+        if (payment.tagIds().isEmpty()) return;
+        // Both composite foreign keys enforce the owner and type inside the schedule's transaction.
+        jdbc.batchUpdate("""
+                insert into recurring_payment_tags (owner_id, recurring_payment_id, tag_id, type)
+                values (?, ?, ?, ?)
+                """, payment.tagIds().stream()
+                .map(tag -> new Object[]{payment.ownerId(), payment.id(), tag, payment.type()})
+                .toList());
     }
 }

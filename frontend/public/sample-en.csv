@@ -1,0 +1,4 @@
+occurredOn,type,amount,merchant,note
+2026-12-01,INCOME,100000,Allowance,Sample income
+2026-12-02,EXPENSE,4500,Coffee shop,"Coffee, takeaway"
+2026-12-03,EXPENSE,-1500,Bus,Example of an invalid negative amount

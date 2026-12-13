@@ -15,6 +15,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -41,7 +42,7 @@ public class AnalyticsService {
                             BigDecimal income, BigDecimal expense, List<DailyTotal> daily,
                             List<MonthlyTotal> monthly, List<TagTotal> byTag,
                             BigDecimal currentBalance, BigDecimal projectedBalance,
-                            BigDecimal scheduledExpense, BigDecimal irregularExpense,
+                            BigDecimal scheduledIncome, BigDecimal scheduledExpense, BigDecimal irregularExpense,
                             int historyMonths, BigDecimal monthlyAverage, List<BalanceProjection.Point> forecast,
                             List<Occurrence> upcoming, String explanation) {}
 
@@ -74,7 +75,8 @@ public class AnalyticsService {
         List<Occurrence> upcoming = recurring.upcoming(owner, today.plusDays(1), until);
         BalanceProjection projection = projectBalance(owner, today, until, current, upcoming);
         return new Dashboard(today, from, to, until, income, expense, daily, monthly, byTag,
-                current, projection.projectedBalance(), projection.scheduledExpense(), projection.irregularExpense(),
+                current, projection.projectedBalance(), projection.scheduledIncome(), projection.scheduledExpense(),
+                projection.irregularExpense(),
                 projection.historyMonths(), projection.monthlyAverage(), projection.forecast(), upcoming,
                 explain(projection, today, until));
     }
@@ -84,9 +86,14 @@ public class AnalyticsService {
         LocalDate thisMonth = today.withDayOfMonth(1);
         Map<YearMonth, BigDecimal> history = ledger.irregularExpenses(owner,
                 thisMonth.minusMonths(BalanceProjection.HISTORY_LIMIT), thisMonth.minusDays(1));
-        Map<LocalDate, BigDecimal> byDay = upcoming.stream().collect(
-                Collectors.toMap(Occurrence::date, Occurrence::amount, BigDecimal::add));
-        return BalanceProjection.calculate(today, until, current, history, byDay);
+        // Keep both totals even when a payday and a bill fall on the same date.
+        Map<LocalDate, BigDecimal> incomeByDay = new HashMap<>();
+        Map<LocalDate, BigDecimal> expenseByDay = new HashMap<>();
+        for (Occurrence entry : upcoming) {
+            var amounts = entry.type().equals("INCOME") ? incomeByDay : expenseByDay;
+            amounts.merge(entry.date(), entry.amount(), BigDecimal::add);
+        }
+        return BalanceProjection.calculate(today, until, current, history, incomeByDay, expenseByDay);
     }
 
     private static List<MonthlyTotal> groupByMonth(LocalDate from, LocalDate to, List<DailyTotal> daily) {
@@ -110,6 +117,6 @@ public class AnalyticsService {
                 : String.format(Locale.KOREA,
                         "지난 %d개월의 비정기 지출 월평균 %,d원을 각 달의 일수로 나눠 적용합니다.",
                         projection.historyMonths(), projection.monthlyAverage().toBigIntegerExact());
-        return "전체 잔액에서 내일부터 " + until + "까지의 정기결제 예정액과 예상 비정기 지출을 뺍니다. " + basis;
+        return "현재 잔액에 내일부터 " + until + "까지의 정기 수입을 더하고 정기 지출과 예상 비정기 지출을 뺍니다. " + basis;
     }
 }
