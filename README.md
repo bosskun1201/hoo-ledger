@@ -14,6 +14,19 @@ A personal ledger for tracking income, expenses and upcoming transactions in Kor
 
 The Pages demo keeps example data in memory and resets on refresh. For the Spring Boot API and PostgreSQL, run [Start-HooLedger.cmd](Start-HooLedger.cmd) on Windows with JDK 21+ and Node.js 22.12+ installed, then open [localhost:8080](http://localhost:8080). Use `Start-HooLedger.cmd -Build` after updating an existing checkout.
 
+## Windows launchers
+
+Extract the ZIP first. The launchers use Node.js and the Maven wrapper. They require no PowerShell execution policy changes. The first build needs internet access.
+
+| Command | What it does |
+|---|---|
+| [Start-HooLedger.cmd](Start-HooLedger.cmd) | Starts Spring Boot and local PostgreSQL. Choose **Sign up** to keep your ledger across restarts. |
+| [Stop-HooLedger.cmd](Stop-HooLedger.cmd) | Asks the launcher in this folder to stop its app and the database it started. |
+| [Review-Architecture.cmd](Review-Architecture.cmd) | Runs four Java tests without opening your ledger. Spring Modulith compares the six modules with HW3. ArchUnit checks controllers, services and domain classes. |
+| `Review-Architecture.cmd demo` | Adds an illegal dependency to a temporary copy. It passes only when Modulith reports that specific violation. |
+
+Each extracted folder has its own database. Keep the original `.local` folder private, including its database password. For an older installation, stop it with its original launcher before updating. Keep using the same folder to retain your records.
+
 The six Java modules keep their original dependency graph. [V2](backend/src/main/resources/db/migration/V2__tag_types.sql) separates shared tags into income and expense trees while preserving transaction links. [V3](backend/src/main/resources/db/migration/V3__recurring_income.sql) checks that linked schedules, tags and entries match both owner and type. [BalanceProjection](backend/src/main/java/com/hooledger/analytics/BalanceProjection.java) adds scheduled income and subtracts scheduled and estimated one-time expenses.
 
 English text uses [Libron v0.33](https://github.com/nicoverbruggen/libron/releases/tag/v0.33) by Nico Verbruggen. The unmodified web fonts and [SIL Open Font License](frontend/public/fonts/libron/LICENSE.txt) are bundled. Korean text uses Pretendard.
@@ -41,7 +54,7 @@ English text uses [Libron v0.33](https://github.com/nicoverbruggen/libron/releas
 
 ## Windows에서 실행
 
-1. ZIP을 받은 경우 먼저 압축을 풉니다. Windows x64, JDK 21 이상, Node.js 22.12 이상과 npm이 필요합니다. 확인한 환경은 JDK 25와 Node.js 24입니다.
+1. ZIP을 받은 경우 먼저 압축을 풉니다. Windows x64, JDK 21 이상, Node.js 22.12 이상과 npm이 필요합니다. 확인한 환경은 JDK 25와 Node.js 24입니다. 시작 및 종료 스크립트가 Node.js로 실행되므로 PowerShell 실행 정책을 바꿀 필요가 없습니다.
 2. [Start-HooLedger.cmd](Start-HooLedger.cmd)를 실행하고 창에 `Started HooLedgerApplication`이 나올 때까지 기다립니다. 첫 빌드에는 인터넷이 필요합니다. Maven Wrapper, npm, 포터블 PostgreSQL 17을 사용합니다. 별도 DB 설치가 필요하지 않습니다.
 3. [http://localhost:8080](http://localhost:8080)을 열고 **샘플 가계부 열기**를 누릅니다. 샘플은 매번 새 계정에서 실제 API로 생성됩니다. 로그아웃하면 샘플 계정으로 다시 로그인할 수 없습니다. 보관하려는 기록은 회원가입을 통해 본인 계정에 입력하세요.
 4. 종료할 때는 실행 창에서 Ctrl+C를 누릅니다. 창이 보이지 않으면 [Stop-HooLedger.cmd](Stop-HooLedger.cmd)를 사용합니다. 현재 경로의 서버만 종료합니다.
@@ -76,7 +89,7 @@ Identity         세션에 owner를 저장
 .\Review-Architecture.cmd run
 
 # 임시 복사본에 잘못된 의존을 만든 뒤 Modulith가 거부하는지 확인합니다.
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File scripts/boundary-demo.ps1
+.\Review-Architecture.cmd demo
 ```
 
 ## 개발과 검증

@@ -25,7 +25,7 @@ HW3   tagging        -> []
 [INFO] Tests run: 47, Failures: 0, Errors: 0, Skipped: 0
 [INFO] BUILD SUCCESS
 
-2. Earlier negative control / isolated copy / scripts/boundary-demo.ps1
+2. Isolated copy / Review-Architecture.cmd demo / 2026-12-15
 org.springframework.modulith.core.Violations: - Module 'analytics' depends on module 'ledger' via com.hooledger.analytics.BoundaryProbe -> com.hooledger.ledger.internal.TransactionRepositoryPort. Allowed targets: ledger, recurring.
 
 3. Full browser suite / Playwright with HOO_CAPTURE=1 HOO_PERF=1
@@ -38,3 +38,15 @@ NFR-05 · navigation to displayed dashboard and forecast (5000 entries): 107 ms
   ok 6 tests\performance.spec.ts:4:1 › NFR-05 · 5000 transactions to painted charts and projected balance (2.0s)
   ok 7 tests\projection.spec.ts:4:1 › HW3 p.11 · 100,000 won of actual income, 10,000 due tomorrow (1.0s)
   7 passed (12.9s)
+
+4. Windows ZIP launch check / 2026-12-15
+Extracted to a new folder with spaces. ZoneId=3 on the launchers, Node scripts and Maven wrapper.
+Start-HooLedger.cmd built the frontend and backend and started a separate PostgreSQL instance.
+[INFO] Tests run: 47, Failures: 0, Errors: 0, Skipped: 0
+PASS: registration and test entry
+Stop-HooLedger.cmd stopped only this copy. Restarted with Start-HooLedger.cmd.
+PASS: login after restart and persisted test entry
+Review-Architecture.cmd run
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0
+Review-Architecture.cmd demo
+PASS   Spring Modulith blocked the forbidden access. The original source is unchanged.

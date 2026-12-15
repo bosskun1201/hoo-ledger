@@ -9,6 +9,8 @@
 **/dist/
 **/test-results/
 /.local/
+/*.zip
+/*.pdf
 .env
 .env.*
 !.env.example

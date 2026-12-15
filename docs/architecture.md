@@ -341,7 +341,7 @@ flowchart TB
 
 | 실행 방식 | 브라우저에서 접속하는 주소 | API가 접속하는 DB | 데이터 위치 |
 |---|---|---|---|
-| [Windows 로컬 실행](../scripts/local.ps1) | `http://localhost:8080` | `127.0.0.1:55432` | `.local/data17` |
+| [Windows 로컬 실행](../scripts/local.mjs) · [PostgreSQL 준비](../scripts/postgres.mjs) | `http://localhost:8080` | `127.0.0.1:55432` | `.local/data17` |
 | Docker Compose | `http://localhost:8080` | 내부망 `db:5432` | `ledger-data` 볼륨 |
 
 두 방식 모두 JAR 하나가 화면과 API를 제공한다. 브라우저는 DB에 직접 접속하지 않는다. 기본 설정은 개발 PC에서만 접속할 수 있다. 모바일 화면은 브라우저에서 기기 너비를 바꿔 시연한다.

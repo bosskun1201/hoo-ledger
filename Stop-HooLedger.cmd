@@ -1,4 +1,7 @@
 @echo off
-cd /d "%~dp0"
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File "%~dp0scripts\stop.ps1"
-if errorlevel 1 pause
+setlocal
+cd /d "%~dp0" || exit /b 1
+node.exe scripts\local.mjs stop
+set "result=%errorlevel%"
+if not "%result%"=="0" pause
+exit /b %result%

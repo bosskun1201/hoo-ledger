@@ -23,7 +23,7 @@ HW3   recurring      -> []
 HW3   tagging        -> []
 ```
 
-**위반 실험.** [boundary-demo.ps1](../scripts/boundary-demo.ps1)이 tmp 아래에 소스를 복사하고 Analytics에 테스트용 필드 하나를 추가한다. 필드 타입은 Ledger의 내부 인터페이스인 TransactionRepositoryPort다. javac에서 public 타입으로 접근할 수 있어도 Modulith는 모듈이 노출하지 않은 타입으로 판정해 거부했다. 실험 스크립트는 해당 위반 메시지를 확인해야 성공한다. 정상 코드와 47개 테스트에는 실험용 필드가 포함되지 않는다.
+**위반 실험.** `Review-Architecture.cmd demo`를 실행하면 [boundary-demo.mjs](../scripts/boundary-demo.mjs)가 tmp 아래에 소스를 복사하고 Analytics에 테스트용 필드 하나를 추가한다. 필드 타입은 Ledger의 내부 인터페이스인 TransactionRepositoryPort다. javac에서 public 타입으로 접근할 수 있어도 Modulith는 모듈이 노출하지 않은 타입으로 판정해 거부했다. 실험 스크립트는 해당 위반 메시지를 확인해야 성공한다. 정상 코드와 47개 테스트에는 실험용 필드가 포함되지 않는다.
 
 **계층 검사.** [LayerRulesTest](../backend/src/test/java/com/hooledger/LayerRulesTest.java)의 3개 규칙은 HTTP 계층, 응용 서비스, 주요 도메인 클래스의 의존을 점검한다. 클래스 이름과 지정한 패키지에 기반한 검사다. 새 기술이나 새로운 이름의 도메인 클래스를 추가하면 검사 범위도 검토해야 한다.
 
