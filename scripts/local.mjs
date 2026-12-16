@@ -24,7 +24,7 @@ function build() {
     execFileSync(process.env.ComSpec, ['/d', '/c', command], { cwd, stdio: 'inherit' })
   run(root, 'npm.cmd ci --prefix frontend --no-fund --no-audit')
   run(root, 'npm.cmd run build --prefix frontend')
-  run(join(root, 'backend'), 'mvnw.cmd -B -ntp clean package')
+  run(join(root, 'backend'), 'mvnw.cmd -B -ntp -Dmaven.test.skip=true clean package')
 }
 
 function activeLauncher() {

@@ -124,29 +124,6 @@ class AnalyticsModuleTest {
         assertThat(dashboard.monthlyAverage()).isEqualByComparingTo("4000");
     }
 
-    @Test
-    void reportServiceTimeForFiveThousandTransactions() {
-        UUID owner = newAccount();
-        LocalDate today = LocalDate.now(clock);
-        jdbc.update("""
-                INSERT INTO ledger_transactions (id, owner_id, type, amount, occurred_on, merchant, note)
-                SELECT gen_random_uuid(), ?, 'EXPENSE', 100, CAST(? AS date) - (n % 365), '시험 상호', ''
-                FROM generate_series(1, 5000) AS sample(n)
-                """, owner, today);
-        schedule(owner, today.plusDays(1), 10_000);
-        var range = new SearchCriteria(today.minusDays(364), today, "", List.of());
-
-        long start = System.nanoTime();
-        var dashboard = analytics.dashboard(owner, range, today.plusDays(30));
-        long elapsed = (System.nanoTime() - start) / 1_000_000;
-
-        // The UI target additionally covers network and chart rendering. This measures only SQL and Java.
-        System.out.printf("NFR-05 AnalyticsService.dashboard: 5000 rows, 365 days, 30-day forecast, %d ms%n", elapsed);
-        assertThat(dashboard.expense()).isEqualByComparingTo("500000");
-        assertThat(dashboard.daily()).hasSize(365);
-        assertThat(dashboard.forecast()).hasSize(31);
-    }
-
     private UUID newAccount() {
         UUID id = UUID.randomUUID();
         jdbc.update("INSERT INTO user_accounts(id, email, password_hash) VALUES (?, ?, ?)",

@@ -1,6 +1,6 @@
 # Hoo Ledger · 요구사항에서 검증까지
 
-설계 기준은 제안서 3~5절과 HW3 5~6절이다. 제안서의 SA Ledger라는 이름은 HW3의 Hoo Ledger로 통일했다. 아래 요구사항은 Spring Boot와 PostgreSQL을 사용하는 전체 프로젝트 기준이다. [설계도 원본 및 변경 이유](architecture.md) · [검증 기록](verification.md)
+설계 기준은 제안서 3~5절과 HW3 5~6절이다. 제안서의 SA Ledger라는 이름은 HW3의 Hoo Ledger로 통일했다. 아래 요구사항은 Spring Boot와 PostgreSQL을 사용하는 전체 프로젝트 기준이다. [설계도 원본 및 변경 이유](architecture.md)
 
 ## 1. 기능과 품질 요구사항
 

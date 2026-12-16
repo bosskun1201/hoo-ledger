@@ -2,6 +2,7 @@
 /output/
 /docs/review*
 /docs/code/
+/docs/presentation/
 **/playwright-report/
 **/pages-dist/
 **/node_modules/

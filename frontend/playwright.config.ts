@@ -4,7 +4,7 @@ export default defineConfig({
   workers: 1,
   timeout: 45_000,
   use: {
-    baseURL: 'http://localhost:8080',
+    baseURL: process.env.HOO_E2E_URL || 'http://localhost:8080',
     channel: process.env.BROWSER_CHANNEL || 'chrome',
     locale: 'ko-KR',
     viewport: { width: 1440, height: 1040 },

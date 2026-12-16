@@ -1,6 +1,6 @@
 # Hoo Ledger
 
-[Open the live demo](https://bosskun1201.github.io/hoo-ledger/) · [Architecture](docs/architecture.md) · [Design decisions](docs/design-trace.md) · [Verification](docs/verification.md)
+[Open the live demo](https://bosskun1201.github.io/hoo-ledger/) · [Architecture](docs/architecture.md) · [Design decisions](docs/design-trace.md) · [Test guide](docs/testing.md)
 
 A personal ledger for tracking income, expenses and upcoming transactions in Korean won. English opens by default. Choose **한국어** in the header to switch languages. The browser remembers this preference.
 
@@ -31,6 +31,17 @@ The six Java modules keep their original dependency graph. [V2](backend/src/main
 
 English text uses [Libron v0.33](https://github.com/nicoverbruggen/libron/releases/tag/v0.33) by Nico Verbruggen. The unmodified web fonts and [SIL Open Font License](frontend/public/fonts/libron/LICENSE.txt) are bundled. Korean text uses Pretendard.
 
+## Project layout
+
+| Location | Contents |
+|---|---|
+| [backend](backend) | Spring Boot modules in `src/main`, Java tests in `src/test`, and PostgreSQL migrations in `src/main/resources/db/migration` |
+| [frontend](frontend) | React UI in `src`, the browser-only demo implementation in `src/pages`, and browser tests in `tests` |
+| [scripts](scripts) | Windows build and database helpers, plus the architecture demonstration |
+| [docs](docs) | Architecture, design decisions, test guide, diagrams, and screenshots |
+
+Local ledger data lives in `.local/`. Local report exports go in `output/`, and private presentation materials can live in `docs/presentation/`. Git ignores these folders.
+
 ## 한국어 안내
 
 거래 한 건을 여러 태그로 분류하고, 달력과 그래프에서 지출과 예상 잔액을 확인하는 개인용 웹 가계부입니다. 제안서의 SA Ledger와 HW3의 Hoo Ledger를 바탕으로 구현했습니다.
@@ -50,7 +61,7 @@ English text uses [Libron v0.33](https://github.com/nicoverbruggen/libron/releas
 |---|---|
 | 모듈·도메인·호출 순서·배치·HW3 대비 변경 | [Mermaid 설계도 7개](docs/architecture.md) · [벡터 그림 폴더](docs/figures) |
 | HW4의 Use Case, 아키텍처 스타일, 클래스별 FR·NFR·QA | [설계 근거표](docs/design-trace.md) |
-| 품질 속성별 결과, 기능별 소스와 실행 화면 | [검증 기록](docs/verification.md) |
+| 남겨 둔 테스트의 목적과 실행법 | [테스트 안내](docs/testing.md) |
 
 ## Windows에서 실행
 
@@ -92,22 +103,9 @@ Identity         세션에 owner를 저장
 .\Review-Architecture.cmd demo
 ```
 
-## 개발과 검증
+## 개발
 
-[backend](backend)에는 Java 21, Spring Boot, Spring Modulith, Spring Security, Spring JDBC, Flyway를 사용합니다. [frontend](frontend)는 React, TypeScript, Chart.js, Vite입니다. 전체 앱의 화면은 REST API에 연결됩니다. API는 [마이그레이션](backend/src/main/resources/db/migration/V1__ledger.sql)으로 DB를 초기화합니다.
-
-```powershell
-# 백엔드 전체 테스트. 별도 임시 PostgreSQL을 사용합니다.
-Set-Location backend
-.\mvnw.cmd test
-Set-Location ..
-
-# 브라우저 테스트. 먼저 앱을 실행합니다. 기본 브라우저는 Chrome입니다.
-$env:HOO_PERF='1'
-npm.cmd run test:e2e --prefix frontend
-```
-
-성능 테스트는 새 계정에 실제로 5,000건을 생성합니다. 생략하려면 HOO_PERF를 설정하지 않습니다. 화면 캡처를 갱신하려면 HOO_CAPTURE를 1로 설정합니다. 프런트엔드만 수정할 때는 API 실행 중에 `npm.cmd run dev --prefix frontend`로 개발 서버를 시작할 수 있습니다.
+시작 스크립트는 앱을 빌드하고 실행합니다. 아키텍처 검사, 백엔드 통합 테스트, 브라우저 테스트는 [테스트 안내](docs/testing.md)의 명령으로 실행합니다. 프런트엔드만 수정할 때는 API 실행 중에 `npm.cmd run dev --prefix frontend`로 개발 서버를 시작할 수 있습니다.
 
 ## Docker Compose 대안
 

@@ -11,7 +11,7 @@ COPY backend/pom.xml ./
 COPY backend/src/main/ ./src/main/
 # The Maven resources section packages the React build under classpath:/static/.
 COPY --from=web /build/frontend/dist/ /build/frontend/dist/
-RUN --mount=type=cache,target=/root/.m2 mvn --batch-mode --no-transfer-progress -DskipTests package
+RUN --mount=type=cache,target=/root/.m2 mvn --batch-mode --no-transfer-progress -Dmaven.test.skip=true package
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app

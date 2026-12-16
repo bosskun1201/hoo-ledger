@@ -8,6 +8,9 @@ backend/src/test/
 !frontend/
 frontend/node_modules/
 frontend/dist/
+frontend/pages-dist/
+frontend/tests/
+frontend/playwright.config.ts
 frontend/test-results/
 frontend/playwright-report/
 **/.env*
