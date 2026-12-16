@@ -1,10 +1,12 @@
-# Hoo Ledger 설계도
+# Hoo Ledger 아키텍처
 
-HW3의 네 그림을 구현에 맞게 갱신한 Mermaid 원본이다. 그림 1~3은 클래스와 의존 관계, 그림 4와 5는 한 거래가 처리되는 순서, 그림 6과 7은 구성과 배치를 보여 준다.
+제가 HW3에서 그린 구조를 실제 구현에 맞춰 정리했습니다. 처음에는 전체 모듈을 보고, 거래를 저장하거나 검색할 때 각 모듈이 어떤 일을 하는지 따라가면 됩니다.
 
-브라우저에서 [도메인](figures/diagram-1.svg), [응용 서비스](figures/diagram-2.svg), [포트와 전략](figures/diagram-3.svg), [거래 저장](figures/diagram-4.svg), [조회·삭제](figures/diagram-5.svg), [시스템 구성](figures/diagram-6.svg), [배치](figures/diagram-7.svg) 그림을 개별적으로 확대할 수 있다.
+## 1. 계정, 거래, 태그와 정기 일정
 
-## 그림 1. 계정, 거래, 태그와 정기 수입·지출 · FR-01~04
+커피값 4,500원에 ‘공부’와 ‘카페’를 붙이면 거래 한 건에 연결만 두 개 생깁니다. 그래서 어느 태그로 찾아도 나오고, 전체 지출에는 4,500원만 들어갑니다. 계정과 수입·지출 유형이 맞는 데이터끼리 연결하도록 DB에 제약을 두었습니다.
+
+[그림 1 크게 보기](figures/diagram-1.svg)
 
 ```mermaid
 classDiagram
@@ -69,19 +71,11 @@ classDiagram
     LedgerTransaction "0..*" --> "0..1" RecurringPayment : recurringPaymentId
 ```
 
-선은 데이터의 관계를 나타낸다. [LedgerTransaction](../backend/src/main/java/com/hooledger/ledger/LedgerTransaction.java)은 실제 거래에 연결된 일정의 UUID를 보관한다. 금액은 항상 양수이고 `type`이 수입(`INCOME`)과 지출(`EXPENSE`)을 구분한다.
+## 2. 한 서버 안의 여섯 모듈
 
-| 스키마 변경 | 보장하는 규칙 |
-|---|---|
-| [V1 기본 원장](../backend/src/main/resources/db/migration/V1__ledger.sql) | 소유자 ID를 외래 키에 포함해 다른 계정의 데이터 연결을 막는다. |
-| [V2 태그 분리](../backend/src/main/resources/db/migration/V2__tag_types.sql) | 기존에 양쪽에서 쓰던 태그는 수입용 사본을 만든다. 부모와 자식, 거래와 태그의 소유자와 유형이 일치해야 한다. |
-| [V3 정기 수입](../backend/src/main/resources/db/migration/V3__recurring_income.sql) | 기존 일정은 지출로 유지한다. 일정과 태그, 실제 거래와 일정도 같은 소유자·유형끼리 연결한다. 일정의 태그를 바꿔도 과거 거래의 태그는 유지된다. |
+분석 모듈은 Ledger에서 실제 거래를, Recurring에서 예정 내역을 읽습니다. CSV에서 가져온 내역은 Ledger의 거래 등록 기능을 그대로 사용합니다. 로그인한 사용자 ID는 세션을 통해 전달하므로 다른 모듈이 회원 테이블을 열어 볼 필요가 없습니다.
 
-- 커피 4,500원에 **‘카페’와 ‘친구’ 두 태그**를 붙이면 거래 1행과 [TransactionTag](../backend/src/main/java/com/hooledger/ledger/internal/TransactionTag.java) 2행이 생긴다. 지출 총액은 4,500원이고, 두 태그의 통계에는 각각 4,500원이 잡힌다.
-- [Tag](../backend/src/main/java/com/hooledger/tagging/internal/Tag.java)는 자기 자신을 부모로 지정하는 요청을 막는다. [TagHierarchy.checkParent](../backend/src/main/java/com/hooledger/tagging/internal/TagHierarchy.java)는 조상 경로를 따라가 **여러 단계에 걸친 순환**도 막는다.
-- [RecurringPayment](../backend/src/main/java/com/hooledger/recurring/internal/RecurringPayment.java)는 월간·연간 급여와 구독료에 같은 날짜 규칙을 적용한다. **매월 31일 급여**는 평년 2월 28일, 3월 31일로 계산한다. [일정 통합 테스트](../backend/src/test/java/com/hooledger/recurring/RecurringIntegrationTest.java)는 발생일에 수입 태그가 유지되고 지출 태그 연결이 거부되는지 확인한다.
-
-## 그림 2. 여섯 응용 서비스의 호출 방향 · FR-01~07
+[그림 2 크게 보기](figures/diagram-2.svg)
 
 ```mermaid
 classDiagram
@@ -143,15 +137,11 @@ classDiagram
     LedgerService --> TaggingService : 소유자·유형 검증과 하위 태그 확장
 ```
 
-화살표는 호출자에서 대상 코드로 향한다. [IdentityController.WebSession](../backend/src/main/java/com/hooledger/identity/internal/IdentityController.java)은 세션에 사용자 ID를 담고, 각 컨트롤러가 `@SessionAttribute("owner")`로 꺼낸다. 그래서 Ledger에서 Identity의 회원 저장소를 호출하는 선이 없다.
+## 3. 저장, CSV 입력과 추천을 나눈 이유
 
-[Analytics](../backend/src/main/java/com/hooledger/analytics/package-info.java)는 Ledger와 Recurring을, [Ledger](../backend/src/main/java/com/hooledger/ledger/package-info.java)는 Tagging을, [ImportExport](../backend/src/main/java/com/hooledger/importexport/package-info.java)는 Ledger를 호출한다. [Recurring](../backend/src/main/java/com/hooledger/recurring/package-info.java)은 다른 모듈의 Java 코드를 참조하지 않는다. 일정과 태그 연결은 [전용 저장소](../backend/src/main/java/com/hooledger/recurring/internal/JdbcRecurringRepository.java)가 한 트랜잭션에서 저장하고 DB가 복합 외래 키로 검사한다.
+거래를 어떻게 저장하는지, 파일을 어떻게 읽는지, 어떤 태그를 추천하는지는 각각 바뀌는 이유가 다릅니다. 저장은 JDBC 어댑터에, CSV 해석은 입력 어댑터에, 태그 선택은 추천 전략에 맡겼습니다.
 
-[AnalyticsService.dashboard](../backend/src/main/java/com/hooledger/analytics/AnalyticsService.java)는 같은 DB 스냅샷에서 두 서비스의 공개 연산을 호출한다. 기간·상호명·태그 필터는 수입·지출 통계에 적용하고, 잔액은 계정 전체를 기준으로 계산한다.
-
-**예상 잔액 = 현재 잔액 + 예정 수입 − 예정 지출 − 예상 비정기 지출**이다. 내일부터 기준일까지의 일정을 반영한다. [AnalyticsModuleTest](../backend/src/test/java/com/hooledger/analytics/AnalyticsModuleTest.java)에서 현재 잔액 50만 원에 다음 급여 50만 원과 같은 날 청구될 5만 원을 반영하면 95만 원이다. 급여 일정을 중지하면 45만 원이 된다. 두 경우 모두 실제 거래는 1건으로 유지된다.
-
-## 그림 3. 저장 포트, 입력 어댑터, 추천 전략 · FR-02·06·07
+[그림 3 크게 보기](figures/diagram-3.svg)
 
 ```mermaid
 classDiagram
@@ -180,15 +170,11 @@ classDiagram
     MerchantKeywordStrategy ..|> TagSuggestionStrategy
 ```
 
-실선은 서비스가 사용하는 계약이고 점선의 빈 삼각형은 구현체가 따르는 인터페이스다. 위 세 계약은 각 모듈의 `internal`에 있다. 다른 모듈은 서비스 API를 사용한다.
+## 4. 거래 한 건을 저장하는 순서
 
-| 변경할 부분 | 구현 위치 | 기존 동작을 지키는 방법 |
-|---|---|---|
-| 거래를 저장하는 SQL | [JdbcTransactionAdapter](../backend/src/main/java/com/hooledger/ledger/internal/JdbcTransactionAdapter.java) | [TransactionRepositoryPort](../backend/src/main/java/com/hooledger/ledger/internal/TransactionRepositoryPort.java)가 소유자와 거래를 전달한다. 거래 도메인은 JDBC를 호출하지 않는다. |
-| 외부 파일 형식 | [CsvTransactionAdapter](../backend/src/main/java/com/hooledger/importexport/internal/CsvTransactionAdapter.java) | 파일 해시와 레코드 번호로 행의 키를 만든다. [ImportExportService.saveOne](../backend/src/main/java/com/hooledger/importexport/ImportExportService.java)은 소유자별 중복 키 기록과 거래 등록을 한 행씩 묶어 처리한다. |
-| 추천 규칙 | [MerchantKeywordStrategy](../backend/src/main/java/com/hooledger/tagging/internal/MerchantKeywordStrategy.java) | [TaggingService.suggest](../backend/src/main/java/com/hooledger/tagging/TaggingService.java)가 소유자와 거래 유형에 맞는 후보만 전략에 넘긴다. 사용자가 고른 태그만 저장한다. |
+저장 요청을 받으면 서버는 세션에서 계정 ID를 꺼내고 금액·날짜와 태그를 확인합니다. 거래와 태그 연결은 같은 트랜잭션 안에서 저장하므로 태그 연결이 실패하면 거래도 함께 취소됩니다. [거래 저장 코드](../backend/src/main/java/com/hooledger/ledger/LedgerService.java#L39-L46)
 
-## 그림 4. 여러 태그를 붙인 거래 등록·수정 · FR-02·03
+[그림 4 크게 보기](figures/diagram-4.svg)
 
 ```mermaid
 sequenceDiagram
@@ -235,9 +221,11 @@ sequenceDiagram
     end
 ```
 
-[LedgerController](../backend/src/main/java/com/hooledger/ledger/internal/LedgerController.java)에서 `owner`의 출처를 먼저 확인한다. [LedgerService](../backend/src/main/java/com/hooledger/ledger/LedgerService.java)의 `@Transactional`은 검증부터 어댑터 호출까지 감싼다. [LedgerRollbackTest](../backend/src/test/java/com/hooledger/ledger/LedgerRollbackTest.java)는 새 거래의 태그 연결 저장을 강제로 실패시킨 뒤 거래와 연결이 모두 0건인지 확인한다.
+## 5. 상위 태그로 검색하는 순서
 
-## 그림 5. 거래 조회·검색·삭제 · FR-02·03·05
+식비를 고르면 카페 같은 하위 태그도 검색 범위에 들어갑니다. 각 거래에 조건과 맞는 태그가 있는지만 확인하므로 여러 태그가 일치해도 결과에는 거래가 한 번 나옵니다. 삭제할 때는 거래에 연결된 행을 함께 정리합니다. [검색 조건 코드](../backend/src/main/java/com/hooledger/ledger/internal/TransactionFilter.java#L25-L36)
+
+[그림 5 크게 보기](figures/diagram-5.svg)
 
 ```mermaid
 sequenceDiagram
@@ -270,11 +258,11 @@ sequenceDiagram
     end
 ```
 
-[TransactionFilter.of](../backend/src/main/java/com/hooledger/ledger/internal/TransactionFilter.java)는 소유자 조건을 항상 적용하고 태그를 `EXISTS`로 검사한다. ‘식비’ 아래의 ‘카페’와 ‘간식’이 모두 붙은 거래도 ‘식비’ 검색 결과에 한 번만 나온다. 거래 삭제 시 DB가 연결 행을 함께 지우고 태그 자체는 남긴다.
+## 6. 프로젝트 코드와 프레임워크
 
-## 그림 6. 시스템 구성과 프레임워크 경계
+녹색은 제가 작성한 부분이고 회색은 사용한 기술입니다. 브라우저에서 REST 요청을 보내면 Spring Boot가 화면 요청을 받아 업무 로직을 호출합니다. 서비스에서 정한 작업 단위를 따라 JDBC로 PostgreSQL에 저장합니다.
 
-녹색은 프로젝트 코드와 산출물, 회색은 기존 기술이다. 외부 요청은 REST로 들어오고, 서버 내부에서는 Java 메서드를 호출한다. [ArchitectureTest](../backend/src/test/java/com/hooledger/ArchitectureTest.java)는 Spring Modulith의 `verify()`를 실행하고 여섯 모듈과 네 개의 직접 의존이 HW3의 설계와 일치하는지 검사한다.
+[그림 6 크게 보기](figures/diagram-6.svg)
 
 ```mermaid
 flowchart TB
@@ -296,16 +284,17 @@ flowchart TB
     end
     UI -->|REST · JSON| HTTP
     JDBC -->|JDBC| PG[("PostgreSQL")]
-    Verify["Spring Modulith · 구조 테스트"] -.->|테스트 시 의존 검사| Services
     classDef custom fill:#e1f5ed,stroke:#19745c,color:#113f33
     classDef framework fill:#edf1f6,stroke:#6c7b90,color:#23374e
     class UI,Controllers,Services,Domain,Storage custom
-    class Lib,HTTP,JDBC,PG,Verify framework
+    class Lib,HTTP,JDBC,PG framework
 ```
 
-## 그림 7. 배치와 실행 단위
+## 7. 화면, 서버와 데이터베이스 배치
 
-[Dockerfile](../Dockerfile)과 [Compose 설정](../compose.yaml)에 정의된 개발 배치다. 녹색은 프로젝트가 배포하는 번들·JAR·스키마, 회색은 실행 환경과 저장 장치다.
+로컬에서는 JAR 하나가 브라우저에 화면과 API를 제공합니다. Windows 실행에서는 PostgreSQL이 같은 PC에서 동작하고, Compose 설정에서는 별도 컨테이너와 볼륨을 사용합니다. [공개 데모](https://bosskun1201.github.io/hoo-ledger/)는 브라우저 메모리에 예시 데이터를 담아 두며 새로고침하면 초기화됩니다.
+
+[그림 7 크게 보기](figures/diagram-7.svg)
 
 ```mermaid
 flowchart TB
@@ -339,27 +328,4 @@ flowchart TB
     class Browser,Boot,Postgres,Volume platform
 ```
 
-| 실행 방식 | 브라우저에서 접속하는 주소 | API가 접속하는 DB | 데이터 위치 |
-|---|---|---|---|
-| [Windows 로컬 실행](../scripts/local.mjs) · [PostgreSQL 준비](../scripts/postgres.mjs) | `http://localhost:8080` | `127.0.0.1:55432` | `.local/data17` |
-| Docker Compose | `http://localhost:8080` | 내부망 `db:5432` | `ledger-data` 볼륨 |
-
-두 방식 모두 JAR 하나가 화면과 API를 제공한다. 브라우저는 DB에 직접 접속하지 않는다. 기본 설정은 개발 PC에서만 접속할 수 있다. 모바일 화면은 브라우저에서 기기 너비를 바꿔 시연한다.
-
-정적 화면과 API를 분리하려면 `VITE_API_ORIGIN`으로 화면의 API 주소를, `HOO_WEB_ORIGIN`으로 [서버가 허용하는 화면 출처](../backend/src/main/java/com/hooledger/WebConfig.java)를 설정한다.
-
-### 공개 데모의 경계
-
-[GitHub Pages](https://bosskun1201.github.io/hoo-ledger/)에는 정적 번들만 배포한다. 별도 빌드 모드에서 [api.ts](../frontend/src/api.ts)가 브라우저 메모리 기반 [데모 어댑터](../frontend/src/pages/adapter.ts)를 선택한다. 화면과 예시 입력을 재사용하고 [예측 계산](../frontend/src/pages/calculations.ts)과 CSV 처리는 브라우저 안에서 실행한다. 새로고침하면 초기 데이터로 돌아간다. 위 UML의 Java 모듈과 인증, 소유권, 동시성 및 DB 트랜잭션은 전체 프로젝트를 실행할 때 검증한다.
-
-## HW3에서 달라진 설계
-
-| HW3 설계안 | 구현 | 이유와 확인 지점 |
-|---|---|---|
-| 태그의 이름 변경과 부모 변경을 각각 서비스로 호출 | `TaggingService.update`가 `Tag.rename`과 `Tag.reparent`를 함께 호출 | [lockAndRead](../backend/src/main/java/com/hooledger/tagging/TaggingService.java)로 소유자별 잠금을 잡은 뒤 부모 경로를 확인하고 한 번에 저장한다. |
-| 정기 지출 중심의 일정과 공용 태그 | 수입·지출별 태그 트리와 월간·연간 일정 | 급여와 구독료에 날짜 계산을 재사용한다. [태그 테스트](../backend/src/test/java/com/hooledger/tagging/TaggingIntegrationTest.java)에서 이름이 같아도 추천과 부모 연결이 각 유형 안에서만 이뤄지는지 확인한다. |
-| 정기결제의 `nextDate`를 상태로 표현 | `startDate`와 `anchorDay`를 보존하고 조회 시 `nextDate(from)` 계산 | [JdbcRecurringRepository](../backend/src/main/java/com/hooledger/recurring/internal/JdbcRecurringRepository.java)는 `next_date` 열에 최초 기준 날짜를 보관한다. 2월의 짧은 말일 때문에 3월 기준일이 바뀌는 문제를 피한다. |
-| `AnalyticsService.projectBalance`에 잔액 계산을 배치 | 서비스가 데이터를 모으고 [BalanceProjection.calculate](../backend/src/main/java/com/hooledger/analytics/BalanceProjection.java)가 계산 | 지난 최대 3개 완료 월의 평균을 월별 일수에 따라 배분한다. [단위 테스트](../backend/src/test/java/com/hooledger/analytics/BalanceProjectionTest.java)에서 윤년과 누적 원 단위 반올림을 DB 없이 재현한다. |
-| 선택 기능으로 제안한 CSV와 규칙 기반 태그 추천 | 그림 3의 입력 어댑터와 추천 전략으로 구현 | 외부 입력과 추천을 바꿔도 거래 규칙을 그대로 사용한다. 실제 은행 연동은 향후 범위다. |
-| 제안서의 거래 변경 이벤트, HW3의 저장 후 재조회 | 저장 후 공개 조회 API로 갱신 | 분석 캐시와 이벤트 구독은 두지 않았다. 화면이 갱신될 때 실제 기록과 일정을 다시 읽는다. |
-| 정적 호스팅과 API 호스트 분리 | 기본 실행은 하나의 JAR로 화면과 API 제공 | 시연 시 동일 출처에서 로그인과 API 호출을 확인할 수 있다. 별도 화면 호스팅은 설정으로 분리할 수 있다. |
+HW3 이후 달라진 점은 [구현하면서 내린 결정](design-trace.md)에 정리했습니다.

@@ -1,8 +1,8 @@
 # Hoo Ledger
 
-대학생이 생활비를 기록하고 다음 수입일까지의 잔액을 계획할 수 있는 웹 가계부입니다. 수입과 지출을 달력과 월별 그래프로 살펴보고, 태그별로 분류하거나 정기 수입·지출을 예상 잔액에 반영할 수 있습니다.
+이번 소프트웨어 아키텍처 수업에서 만든 웹 가계부입니다. 대학생 입장에서 한 달 동안 어디에 돈을 썼는지, 다음 급여일까지 얼마가 남을지를 같이 보고 싶어서 만들었습니다.
 
-[체험 데모](https://bosskun1201.github.io/hoo-ledger/) · [아키텍처](docs/architecture.md) · [설계 근거표](docs/design-trace.md) · [테스트 안내](docs/testing.md)
+[체험 데모](https://bosskun1201.github.io/hoo-ledger/) · [아키텍처 설계도](docs/architecture.md) · [구현하면서 내린 결정](docs/design-trace.md)
 
 ![Hoo Ledger의 월별 달력과 거래 내역](docs/screens/02-ledger.png)
 
@@ -41,14 +41,9 @@ Identity         세션에 계정 ID를 저장
 
 | 폴더 | 내용 |
 |---|---|
-| [backend](backend) | Spring Boot 모듈, 데이터베이스 마이그레이션, Java 테스트 |
-| [frontend](frontend) | React 화면, 브라우저용 데모 어댑터, 화면 테스트 |
+| [backend](backend) | Spring Boot 업무 모듈과 PostgreSQL 테이블 정의 |
+| [frontend](frontend) | React 화면과 브라우저에서 돌아가는 데모 |
 | [scripts](scripts) | Windows 실행과 로컬 PostgreSQL 관리 |
-| [docs](docs) | [설계도](docs/architecture.md), [설계 근거표](docs/design-trace.md), [테스트 안내](docs/testing.md) |
-
-## 다른 실행 방식
-
-- **Docker Compose**를 사용하려면 프로젝트 루트에서 `docker compose up --build`를 실행합니다. Windows 실행과 데이터 저장소가 다릅니다. 종료 명령은 `docker compose down`입니다.
-- **GitHub Pages**용 정적 파일은 `npm.cmd ci --prefix frontend` 실행 후 `npm.cmd run build:pages --prefix frontend`로 생성합니다. 배포 경로는 `frontend/pages-dist`입니다.
+| [docs](docs) | 설계도, 구현 결정, 앱 화면 캡처 |
 
 영문에는 Nico Verbruggen의 [Libron](https://github.com/nicoverbruggen/libron)을 사용하고, 한글에는 Pretendard를 사용합니다. [Libron 라이선스](frontend/public/fonts/libron/LICENSE.txt) · [Pretendard 라이선스](frontend/public/Pretendard-LICENSE.txt)
